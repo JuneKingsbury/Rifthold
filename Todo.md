@@ -4,6 +4,9 @@
 
 ### Verify tutorial text
 Go through all 3 tutorial types and verify they progress as intended and their tasks are clear.
+- [ ] No experience tutorial text ready to go
+- [x] Some experience tutorial text ready to go
+- [x] Played before tutorial text ready to go
 
 ### Achievement Portrait Art
 Make portrait art for every story that is planned to be tied to a Steam achievement (see skin editor dev tool for list).
