@@ -15,6 +15,15 @@ export class Camera {
         this.targetY = this.y;
     }
 
+    // Moves the camera and its target together by fractional tiles, so a
+    // per-frame continuous pan (held keys) isn't fought by lerpToward.
+    panContinuous(dx, dy) {
+        this.x = Math.max(0, Math.min(CONFIG.MAP_WIDTH - CONFIG.VIEWPORT_WIDTH, this.x + dx));
+        this.y = Math.max(0, Math.min(CONFIG.MAP_HEIGHT - CONFIG.VIEWPORT_HEIGHT, this.y + dy));
+        this.targetX = this.x;
+        this.targetY = this.y;
+    }
+
     panTarget(dx, dy) {
         this.targetX = Math.max(0, Math.min(CONFIG.MAP_WIDTH - CONFIG.VIEWPORT_WIDTH, this.targetX + dx));
         this.targetY = Math.max(0, Math.min(CONFIG.MAP_HEIGHT - CONFIG.VIEWPORT_HEIGHT, this.targetY + dy));

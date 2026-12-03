@@ -32,6 +32,17 @@ const DESIGNATION_LABELS = {
 };
 const WHEEL_GESTURE_GAP_MS = 200;
 
+// Held WASD/arrow-key panning. Speed scales with the visible width so it feels
+// the same at every zoom level, with a floor for very zoomed-in views. EASE is
+// the exponential rate (1/s) at which velocity approaches its target, which
+// gives a short ramp-up on press and a short glide on release.
+const KEY_PAN_VIEWPORTS_PER_SEC = 0.6;
+const KEY_PAN_MIN_TILES_PER_SEC = 14;
+const KEY_PAN_EASE = 14;
+// Recording-mode cinematic pan: slow, soft-edged glide for trailer footage.
+const KEY_PAN_CINEMATIC_TILES_PER_SEC = 4;
+const KEY_PAN_CINEMATIC_EASE = 3;
+
 // Touch: how far (px) a finger may wander before a touch stops counting as a tap or
 // long press, and how long it must be held to count as a long press (a right-click).
 const TOUCH_SLOP_PX = 8;
@@ -96,7 +107,9 @@ export class InputHandler {
         this._onDocKeyDown = (e) => this.onKeyDown(e);
         this._onDocKeyUp = (e) => this.onKeyUp(e);
         this._onWindowMouseUp = (e) => { if (e.target !== preElement) this.cancelPointerDrag(e.button); };
-        this._onWindowBlur = () => this.cancelPointerDrag();
+        // Keyups are missed while the window is unfocused, so forget held keys
+        // or a pan key would stay "held" and drift the camera.
+        this._onWindowBlur = () => { this.cancelPointerDrag(); this.keysDown.clear(); };
         document.addEventListener('keydown', this._onDocKeyDown);
         document.addEventListener('keyup', this._onDocKeyUp);
         preElement.addEventListener('mousedown', (e) => this.onMouseDown(e));
@@ -320,10 +333,13 @@ export class InputHandler {
     // Rebinding maps keys onto these action names. The handlers never change.
     buildActions() {
         return {
-            panUp: () => this._cinematicPanMode ? this.game.camera.panSmoothTarget(0, -0.4) : this.game.camera.panTarget(0, -3),
-            panDown: () => this._cinematicPanMode ? this.game.camera.panSmoothTarget(0, 0.4) : this.game.camera.panTarget(0, 3),
-            panLeft: () => this._cinematicPanMode ? this.game.camera.panSmoothTarget(-0.4, 0) : this.game.camera.panTarget(-3, 0),
-            panRight: () => this._cinematicPanMode ? this.game.camera.panSmoothTarget(0.4, 0) : this.game.camera.panTarget(3, 0),
+            // Panning is continuous while a pan key is held (see updateKeyPan,
+            // driven by the frame loop), so the keydown itself only stops the
+            // browser from scrolling the page with the arrow keys.
+            panUp: (e) => e?.preventDefault(),
+            panDown: (e) => e?.preventDefault(),
+            panLeft: (e) => e?.preventDefault(),
+            panRight: (e) => e?.preventDefault(),
 
             toggleBuild: () => this.setMode(this.mode === 'build' ? 'normal' : 'build'),
             toggleZone: () => this.setMode(this.mode === 'zone' ? 'normal' : 'zone'),
@@ -565,7 +581,8 @@ export class InputHandler {
             if (key === 'escape') active.blur();
             else if (SELECT_KEYS.has(key) || key.length === 1) return;
         }
-        this.keysDown.add(key);
+        // Shortcut chords (Cmd/Ctrl+key) aren't held movement keys.
+        if (!e.metaKey && !e.ctrlKey) this.keysDown.add(key);
 
         // Structural keys handled outside the rebindable keymap.
         if (key === 'escape') { this.handleEscape(); return; }
@@ -640,7 +657,41 @@ export class InputHandler {
     }
 
     onKeyUp(e) {
-        this.keysDown.delete(e.key.toLowerCase());
+        const key = e.key.toLowerCase();
+        // macOS sends no keyup for keys released while Cmd is held, so a
+        // Cmd+S style chord would leave "s" stuck down and the camera drifting.
+        if (key === 'meta') this.keysDown.clear();
+        else this.keysDown.delete(key);
+    }
+
+    // Called once per rendered frame. Glides the camera while pan keys are held,
+    // easing in and out so starts and stops don't jerk. dt is in seconds.
+    updateKeyPan(dt) {
+        const held = new Set();
+        const researchOpen = this.game.ui?.researchPanelVisible;
+        for (const key of this.keysDown) {
+            // The research panel owns Left/Right (tab switching).
+            if (researchOpen && (key === 'arrowleft' || key === 'arrowright')) continue;
+            const action = this.keyToAction[key];
+            if (action) held.add(action);
+        }
+        // Opposite directions held together cancel out.
+        let ix = (held.has('panRight') ? 1 : 0) - (held.has('panLeft') ? 1 : 0);
+        let iy = (held.has('panDown') ? 1 : 0) - (held.has('panUp') ? 1 : 0);
+        if (ix && iy) { ix *= Math.SQRT1_2; iy *= Math.SQRT1_2; }
+
+        const speed = this._cinematicPanMode ? KEY_PAN_CINEMATIC_TILES_PER_SEC
+            : Math.max(KEY_PAN_MIN_TILES_PER_SEC, CONFIG.VIEWPORT_WIDTH * KEY_PAN_VIEWPORTS_PER_SEC);
+        const accel = this._cinematicPanMode ? KEY_PAN_CINEMATIC_EASE : KEY_PAN_EASE;
+        const v = this._keyPanV || (this._keyPanV = { x: 0, y: 0 });
+        const k = 1 - Math.exp(-accel * dt);
+        v.x += (ix * speed - v.x) * k;
+        v.y += (iy * speed - v.y) * k;
+        if (!ix && !iy && Math.abs(v.x) < 0.05 && Math.abs(v.y) < 0.05) { v.x = 0; v.y = 0; return; }
+        // A followed colonist re-centers the camera every frame, so manual
+        // panning takes over from following.
+        if (ix || iy) this.game.followingColonist = null;
+        this.game.camera.panContinuous(v.x * dt, v.y * dt);
     }
 
     toggleDraftSelected() {

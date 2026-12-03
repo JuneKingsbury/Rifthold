@@ -689,6 +689,8 @@ class Game {
         const frameDt = this._lastRenderTime ? Math.min(timestamp - this._lastRenderTime, CONFIG.MAX_FRAME_DELTA) : dt;
         this._lastRenderTime = timestamp;
 
+        this.input?.updateKeyPan?.(frameDt / 1000);
+
         if (this.followingColonist) {
             const fc = this.getColonist(this.followingColonist);
             if (fc && fc.hp > 0) {
