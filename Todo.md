@@ -11,9 +11,6 @@ Go through all 3 tutorial types and verify they progress as intended and their t
 ### Achievement Portrait Art
 Make portrait art for every story that is planned to be tied to a Steam achievement (see skin editor dev tool for list).
 
-### Music tracks
-All realms have a specified music track to play (I believe Wild Frontier might not have one yet?)
-
 ### Steam Integration
 The steamworks.js foundation is wired up (`steam-bridge.js`, IPC handlers, preload bridge, cloud save hooks, achievement triggers in `story.js`). The game runs normally without Steam. Remaining steps to finish:
 
@@ -27,7 +24,7 @@ The steamworks.js foundation is wired up (`steam-bridge.js`, IPC handlers, prelo
 - [ ] Replace `480` with real App ID in `electron-main.js` line 95 (`steamBridge.initialize(480)`)
 - [ ] Configure all 29 achievements in the Steamworks dashboard — each "API Name" must match the milestone key exactly:
   - Colony: `first_building`, `colony_5`, `colony_10`, `first_raid_survived`, `first_crusader_raid_survived`, `first_death`, `first_love`, `first_winter_feast`, `first_wave_complete`
-  - Realms: `realm_crystal_caves`, `realm_crystal_mines`, `realm_crystal_depths`, `realm_verdant_depths`, `realm_fungal_hollows`, `realm_primeval_canopy`, `realm_arcane_library`, `realm_ancient_university`, `realm_abandoned_laboratory`, `realm_shadow_realm`, `realm_void_abyss`, `realm_oblivion_rift`, `realm_void_hollow`, `realm_void_sanctum`, `realm_void_heart`, `realm_fracture_gate`, `realm_shifting_labyrinth`, `realm_unraveling_core`, `realm_kingdom_outskirts`, `realm_crusader_barracks`, `realm_palace_fortress`
+  - Realms: `realm_wild_frontiers`, `realm_crystal_caves`, `realm_crystal_mines`, `realm_crystal_depths`, `realm_verdant_depths`, `realm_fungal_hollows`, `realm_primeval_canopy`, `realm_arcane_library`, `realm_ancient_university`, `realm_abandoned_laboratory`, `realm_shadow_realm`, `realm_void_abyss`, `realm_oblivion_rift`, `realm_void_hollow`, `realm_void_sanctum`, `realm_void_heart`, `realm_fracture_gate`, `realm_shifting_labyrinth`, `realm_unraveling_core`, `realm_kingdom_outskirts`, `realm_crusader_barracks`, `realm_palace_fortress`
 - [ ] Upload achievement icons (locked + unlocked) for each achievement
 - [ ] Set display names and descriptions for each achievement
 - [ ] Configure Steam Cloud storage quota in the dashboard (save files are small — a few MB total)
