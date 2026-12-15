@@ -29,6 +29,10 @@ import { getAllSlotsMeta, exportSlot, getLastSyncTime, forceSyncNow } from '../c
 
 // How long the cursor must rest on a tile before its info tooltip appears.
 const TILE_TOOLTIP_DELAY_MS = 600;
+// How often (ms) a visible hover tooltip re-checks that its anchor is still under the cursor.
+const HOVER_TIP_CHECK_MS = 150;
+// Elements whose hover shows #ui-tooltip (here and in the research tree).
+const UI_TIP_ANCHORS = '.skill-tip[data-tip], .skill-tip[data-compare], .research-node[data-tip]';
 // Touch: hold time for a long press on the interface, and how far down from a bottom
 // sheet's top edge a drag resizes the sheet rather than scrolling it.
 const UI_LONG_PRESS_MS = 450;
@@ -225,6 +229,35 @@ export class UI {
         if (!target) return;
         target.addEventListener(type, fn, opts);
         (this._listeners || (this._listeners = [])).push([target, type, fn, opts]);
+    }
+
+    // Hover tooltips hide on mouseout/mouseleave, but none fires when the hovered element
+    // is hidden or re-rendered away under a still cursor (a hotkey closing its panel, say).
+    // So while one is up, re-check what is under the cursor and hide it once nothing there
+    // matches `anchorSelector`. `isShown` lets a tip hidden some other way drop its watch.
+    _watchHoverTip(key, anchorSelector, isShown, hide) {
+        (this._hoverTips ??= new Map()).set(key, { anchorSelector, isShown, hide });
+        this._hoverTipTimer ??= setInterval(() => this._checkHoverTips(), HOVER_TIP_CHECK_MS);
+    }
+
+    _unwatchHoverTip(key) {
+        this._hoverTips?.delete(key);
+        if (!this._hoverTips?.size) { clearInterval(this._hoverTipTimer); this._hoverTipTimer = null; }
+    }
+
+    _checkHoverTips() {
+        // No cursor position yet (the watch began before any mousemove): nothing to compare.
+        const pos = this._mousePos;
+        if (!pos) return;
+        const under = document.elementFromPoint(pos.x, pos.y);
+        for (const [key, w] of this._hoverTips) {
+            if (!w.isShown()) { this._unwatchHoverTip(key); continue; }
+            if (!under?.closest(w.anchorSelector)) { w.hide(); this._unwatchHoverTip(key); }
+        }
+    }
+
+    _watchUiTooltip(uiTooltip) {
+        this._watchHoverTip('ui', UI_TIP_ANCHORS, () => uiTooltip.style.opacity === '1', () => { uiTooltip.style.opacity = '0'; });
     }
 
     initElements() {
@@ -944,12 +977,15 @@ export class UI {
             uiTooltip.style.left = left + 'px';
             uiTooltip.style.top = top + 'px';
         };
+        // Cursor position for the hover-tooltip watch (see _watchHoverTip).
+        this._listen(document, 'mousemove', (e) => { this._mousePos = { x: e.clientX, y: e.clientY }; }, { capture: true, passive: true });
         this._listen(document, 'mouseover', (e) => {
             const compareTip = e.target.closest('.skill-tip[data-compare]');
             if (compareTip) {
                 uiTooltip.innerHTML = compareTip.dataset.compare;
                 uiTooltip.style.opacity = '1';
                 _positionTooltip(compareTip.getBoundingClientRect());
+                this._watchUiTooltip(uiTooltip);
                 return;
             }
             const tip = e.target.closest('.skill-tip[data-tip]');
@@ -957,6 +993,7 @@ export class UI {
             uiTooltip.textContent = tip.dataset.tip;
             uiTooltip.style.opacity = '1';
             _positionTooltip(tip.getBoundingClientRect());
+            this._watchUiTooltip(uiTooltip);
         });
         this._listen(document, 'mouseout', (e) => {
             const compareTip = e.target.closest('.skill-tip[data-compare]');
@@ -987,6 +1024,9 @@ export class UI {
         const fire = () => {
             const { el, kind, x, y } = press;
             press.fired = true;
+            // No cursor here: a hover watch must not hide what the press shows.
+            this._unwatchHoverTip('ui');
+            this._unwatchHoverTip('build');
             // Swallow the click the release may still produce (until shortly after touchend).
             this._suppressClickUntil = performance.now() + 5000;
             haptic(10);
@@ -1178,6 +1218,8 @@ export class UI {
         this._listeners = [];
         clearTimeout(this._tipTimer);
         clearTimeout(this._buildTooltipTimer);
+        clearInterval(this._hoverTipTimer);
+        this._hoverTipTimer = null;
         // Detach but keep the reference: listeners on persistent panel elements
         // may still touch it.
         this._buildTooltip?.remove();
@@ -4861,7 +4903,10 @@ export class UI {
         }
         this._buildTooltip.innerHTML = html;
         this._buildTooltip.style.display = 'block';
-        if (e) this._positionBuildTooltip(e);
+        if (e) {
+            this._positionBuildTooltip(e);
+            this._watchHoverTip('build', '[data-build-opt]', () => this._buildTooltip.style.display !== 'none', () => this._hideBuildTooltip());
+        }
         else {
             // No pointer position (a tap): sit above the card, since the build panel is at the
             // bottom of the screen, and keep the tip inside the window.

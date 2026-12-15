@@ -545,6 +545,7 @@ const researchMethods = {
                 }
                 uiTooltip.style.left = left + 'px';
                 uiTooltip.style.top = top + 'px';
+                this._watchUiTooltip(uiTooltip);
             });
             tree.addEventListener('mouseout', (e) => {
                 const node = e.target.closest('.research-node[data-tip]');

@@ -58,7 +58,8 @@ const mapPanelMethods = {
                 scale: this._fullMapScale(),
                 layers: this._mapLayers,
                 detailed: true,
-                onNavigate: () => this.toggleMapPanel(),
+                // Close only: a stray second call must never reopen the panel.
+                onNavigate: () => { if (this.mapPanelVisible) this.toggleMapPanel(); },
             });
             // The Minimap constructor fits the canvas to its container; the panel sizes it by height instead.
             canvas.style.maxHeight = '';
@@ -109,6 +110,7 @@ const mapPanelMethods = {
             const y = Math.min(e.clientY + 14, window.innerHeight - tip.offsetHeight - 4);
             tip.style.left = `${x}px`;
             tip.style.top = `${y}px`;
+            this._watchHoverTip('map', '#fullmap-canvas', () => tip.style.display === 'block', hide);
         });
         canvas.addEventListener('mouseleave', hide);
         // The panel closing (Esc, backdrop) leaves no mouseleave behind.

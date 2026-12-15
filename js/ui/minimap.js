@@ -5,6 +5,8 @@ import { t } from '../core/i18n.js';
 const DEFAULT_SCALE = 2;
 // How often (ms) the map is fully redrawn while the game is paused (see render).
 const PAUSED_REFRESH_MS = 500;
+// How far (CSS px) a finger may drift and still count as a tap on the full map.
+const TAP_SLOP_PX = 10;
 
 // One distinct colour per terrain, chosen so each biome reads at a glance:
 // grassland bright yellow-green, forest deep emerald, swamp olive/brown/teal,
@@ -187,8 +189,37 @@ export class Minimap {
         canvas.addEventListener('mousemove', (e) => {
             if (e.buttons === 1) { e.stopPropagation(); this.onClick(e); }
         }, { signal });
-        canvas.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); this.onTouch(e); }, { passive: false, signal });
-        canvas.addEventListener('touchmove', (e) => { e.preventDefault(); e.stopPropagation(); this.onTouch(e); }, { passive: false, signal });
+        if (this.onNavigate) {
+            // Full map: navigating closes the panel, so act once on a tap's release.
+            // Acting on touchstart/touchmove would keep firing after the panel hides
+            // (touch events stay bound to the starting element), toggling it back
+            // open and reading a zero-size rect. Drags are left alone so the panel scrolls.
+            this._tap = null;
+            canvas.addEventListener('touchstart', (e) => {
+                e.stopPropagation();
+                const t = e.touches[0];
+                this._tap = e.touches.length === 1 ? { x: t.clientX, y: t.clientY } : null;
+            }, { passive: true, signal });
+            canvas.addEventListener('touchmove', (e) => {
+                e.stopPropagation();
+                const t = e.touches[0];
+                if (this._tap && Math.hypot(t.clientX - this._tap.x, t.clientY - this._tap.y) > TAP_SLOP_PX) this._tap = null;
+            }, { passive: true, signal });
+            canvas.addEventListener('touchend', (e) => {
+                e.stopPropagation();
+                const tap = this._tap;
+                this._tap = null;
+                if (!tap) return;
+                // No synthetic mousedown/click: they would navigate a second time.
+                e.preventDefault();
+                if (this.centerAt(tap.x, tap.y)) this.onNavigate();
+            }, { passive: false, signal });
+            canvas.addEventListener('touchcancel', () => { this._tap = null; }, { passive: true, signal });
+        } else {
+            // Footer minimap: dragging pans the camera live.
+            canvas.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); this.onTouch(e); }, { passive: false, signal });
+            canvas.addEventListener('touchmove', (e) => { e.preventDefault(); e.stopPropagation(); this.onTouch(e); }, { passive: false, signal });
+        }
     }
 
     /** Removes this minimap's canvas listeners (the canvas itself may be reused). */
@@ -371,25 +402,29 @@ export class Minimap {
         this._needsRedraw = true;
     }
 
-    onTouch(e) {
-        if (e.touches.length !== 1) return;
+    /**
+     * Centres the camera on the tile under a viewport point.
+     * @returns {boolean} False when the canvas is hidden (zero-size rect), which would
+     *     otherwise turn the point into NaN/Infinity tile coordinates.
+     */
+    centerAt(clientX, clientY) {
         const rect = this.canvas.getBoundingClientRect();
+        if (!rect.width || !rect.height) return false;
         const scaleX = this.canvas.width / rect.width;
         const scaleY = this.canvas.height / rect.height;
-        const x = Math.floor((e.touches[0].clientX - rect.left) * scaleX / this.scale);
-        const y = Math.floor((e.touches[0].clientY - rect.top) * scaleY / this.scale);
+        const x = Math.floor((clientX - rect.left) * scaleX / this.scale);
+        const y = Math.floor((clientY - rect.top) * scaleY / this.scale);
         this.game.camera.centerOn(x, y);
-        this.onNavigate?.();
+        return true;
+    }
+
+    onTouch(e) {
+        if (e.touches.length !== 1) return;
+        if (this.centerAt(e.touches[0].clientX, e.touches[0].clientY)) this.onNavigate?.();
     }
 
     onClick(e) {
-        const rect = this.canvas.getBoundingClientRect();
-        const scaleX = this.canvas.width / rect.width;
-        const scaleY = this.canvas.height / rect.height;
-        const x = Math.floor((e.clientX - rect.left) * scaleX / this.scale);
-        const y = Math.floor((e.clientY - rect.top) * scaleY / this.scale);
-        this.game.camera.centerOn(x, y);
-        this.onNavigate?.();
+        if (this.centerAt(e.clientX, e.clientY)) this.onNavigate?.();
     }
 
     render() {
