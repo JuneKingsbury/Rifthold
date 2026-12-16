@@ -2,9 +2,6 @@
 
 ## Content
 
-### Achievement Portrait Art
-Make portrait art for every story that is planned to be tied to a Steam achievement (see skin editor dev tool for list).
-
 ### Steam Integration
 The steamworks.js foundation is wired up (`steam-bridge.js`, IPC handlers, preload bridge, cloud save hooks, achievement triggers in `story.js`). The game runs normally without Steam. Remaining steps to finish:
 
@@ -31,4 +28,3 @@ The steamworks.js foundation is wired up (`steam-bridge.js`, IPC handlers, prelo
 
 **Polish**
 - [ ] Display Steam player name somewhere in the UI (start screen or settings)
-- [x] Add a "cloud vs local" conflict resolution prompt instead of auto-picking newest
