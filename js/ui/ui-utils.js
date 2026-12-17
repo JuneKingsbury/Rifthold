@@ -183,6 +183,18 @@ export function isCompactLayout() {
         || document.getElementById('game-container')?.classList.contains('tabbed-mode'));
 }
 
+// Scrolls a sideways-scrolling tab row so its active tab is fully visible.
+// Only the row moves, never the panel around it.
+export function scrollActiveTabIntoView(row) {
+    const btn = row?.querySelector('.active');
+    if (!btn) return;
+    const r = row.getBoundingClientRect();
+    const b = btn.getBoundingClientRect();
+    const fade = 24; // the narrow layout fades out the row's right edge
+    if (b.left < r.left) row.scrollLeft -= r.left - b.left;
+    else if (b.right > r.right - fade) row.scrollLeft += b.right - (r.right - fade);
+}
+
 // "[F]"-style key hints are noise without a keyboard.
 export function keyHint(key) {
     return isTouchUI() ? '' : `[${key}]`;

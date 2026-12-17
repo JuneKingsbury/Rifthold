@@ -8,7 +8,7 @@ import { getComplexStructureAt, getSpellCooldownMult, hasRitualAltar } from '../
 import { getTameChance } from '../entities/taming.js';
 import { getAvailableRecipes, countCraftingOrders } from '../systems/crafting.js';
 import { getMaxCountBonus } from '../systems/building.js';
-import { getTargetPriority, getThreatDisplayHtml, countByKey, adventurerLevelTooltip, animalLevelTooltip, escapeHtml, escapeAttr, jsArg, escapeHtmlKeepEntities, sanitizeHtml, isTouchUI, isCompactLayout, keyHint, haptic, isDevMode } from './ui-utils.js';
+import { getTargetPriority, getThreatDisplayHtml, countByKey, adventurerLevelTooltip, animalLevelTooltip, escapeHtml, escapeAttr, jsArg, escapeHtmlKeepEntities, sanitizeHtml, isTouchUI, isCompactLayout, keyHint, haptic, isDevMode, scrollActiveTabIntoView } from './ui-utils.js';
 import { CROP_RESEARCH_REQS } from '../systems/farming.js';
 import { t, tp, tHtml, defName, getLanguage, getAvailableLanguages } from '../core/i18n.js';
 import { resourceName, buildingName, entityName, terrainName, buildCategoryName, recipeCategoryName, realmGroupName, priorityProfileName, stationGroupName } from '../core/names.js';
@@ -4209,6 +4209,42 @@ export class UI {
         if (opening) this.updateCraftPanel();
         window.soundManager?.playSFXPitched('open_close_click', opening ? 3 : -3);
         this._updateOverlay();
+    }
+
+    // Tab / Shift+Tab: step to the next or previous crafting category, wrapping.
+    cycleCraftTab(dir) {
+        const idx = RECIPE_CATEGORIES.indexOf(this._craftTab || RECIPE_CATEGORIES[0]);
+        const n = RECIPE_CATEGORIES.length;
+        this._craftTab = RECIPE_CATEGORIES[(idx + dir + n) % n];
+        this._lastCraftHtml = '';
+        this.updateCraftPanel();
+        scrollActiveTabIntoView(this.elements.craftPanel.querySelector('.craft-tabs'));
+        window.soundManager?.playSFXPitched('button_click', 0);
+    }
+
+    // Tab / Shift+Tab: switches tabs in whichever tabbed panel is open.
+    // Returns false when no open panel has tabs, so the map mode gets the key.
+    cycleOpenPanelTab(dir) {
+        if (this.craftPanelVisible) this.cycleCraftTab(dir);
+        else if (this.researchPanelVisible) this.cycleResearchTab(dir);
+        else if (this.storyPanelVisible) this._cycleRenderedTabs(this.elements.storyPanel, '[data-story-tab]', dir);
+        else if (this.priorityPanelVisible) this._cycleRenderedTabs(this.elements.priorityPanel, '[data-prio-tab]', dir);
+        else if (this.arcanePanelVisible) this._cycleRenderedTabs(this.elements.arcanePanel, '[data-arcane-tab]', dir);
+        else if (this.settingsPanelVisible) this._cycleRenderedTabs(this.elements.settingsPanel, '.settings-tab-btn', dir);
+        else return false;
+        return true;
+    }
+
+    // For panels whose tab list is only known once rendered (story tabs come and
+    // go). Clicks the neighbouring tab so the panel's own switch logic runs,
+    // then keeps the new tab in view.
+    _cycleRenderedTabs(panel, tabSelector, dir) {
+        const tabs = [...panel.querySelectorAll(tabSelector)];
+        if (tabs.length < 2) return;
+        const idx = Math.max(0, tabs.findIndex(b => b.classList.contains('active')));
+        tabs[(idx + dir + tabs.length) % tabs.length].click();
+        // The click re-rendered the panel, so look the row up again.
+        scrollActiveTabIntoView(panel.querySelector(tabSelector)?.parentElement);
     }
 
     updateCraftPanel() {

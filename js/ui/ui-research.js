@@ -1,5 +1,5 @@
 import { RESEARCH, RESEARCH_TABS, DEMO_LOCKED_RESEARCH, BUILDINGS, RECIPES } from '../core/config.js';
-import { escapeHtml, escapeAttr, jsArg } from './ui-utils.js';
+import { escapeHtml, escapeAttr, jsArg, scrollActiveTabIntoView } from './ui-utils.js';
 import { t as tr } from '../core/i18n.js';
 import { buildingName, resourceName } from '../core/names.js';
 
@@ -236,6 +236,17 @@ const researchMethods = {
         }
     },
 
+    // Steps to the next (dir 1) or previous (dir -1) research tab, wrapping.
+    // Shared by the arrow keys, Tab / Shift+Tab and the swipe gesture.
+    cycleResearchTab(dir) {
+        const tabs = RESEARCH_TABS;
+        const idx = tabs.findIndex(t => t.key === (this._researchTab || 'foundations'));
+        this._researchTab = tabs[(idx + dir + tabs.length) % tabs.length].key;
+        this._lastResearchHtml = null;
+        this.updateResearchPanel();
+        scrollActiveTabIntoView(this.elements.researchPanel.querySelector('.research-tabs'));
+    },
+
     _initResearchKeyboard() {
         this._removeResearchKeyboard();
         this._researchKeydownHandler = (e) => {
@@ -246,14 +257,7 @@ const researchMethods = {
                 this.toggleResearchPanel();
             } else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
                 e.preventDefault();
-                const tabs = RESEARCH_TABS;
-                const idx = tabs.findIndex(t => t.key === (this._researchTab || 'foundations'));
-                const next = e.key === 'ArrowRight'
-                    ? tabs[(idx + 1) % tabs.length]
-                    : tabs[(idx - 1 + tabs.length) % tabs.length];
-                this._researchTab = next.key;
-                this._lastResearchHtml = null;
-                this.updateResearchPanel();
+                this.cycleResearchTab(e.key === 'ArrowRight' ? 1 : -1);
             }
         };
         document.addEventListener('keydown', this._researchKeydownHandler);
@@ -485,14 +489,7 @@ const researchMethods = {
             touchStartY = null;
             // Only count as a tab-switch swipe if mostly horizontal, long enough, and not a node tap
             if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) {
-                const tabs = RESEARCH_TABS;
-                const idx = tabs.findIndex(t => t.key === (this._researchTab || 'foundations'));
-                const next = dx < 0
-                    ? tabs[(idx + 1) % tabs.length]
-                    : tabs[(idx - 1 + tabs.length) % tabs.length];
-                this._researchTab = next.key;
-                this._lastResearchHtml = null;
-                this.updateResearchPanel();
+                this.cycleResearchTab(dx < 0 ? 1 : -1);
             }
         }, { passive: true });
 

@@ -648,8 +648,11 @@ export class InputHandler {
 
     handleTab(e) {
         e.preventDefault();
+        const dir = e.shiftKey ? -1 : 1;
+        // An open tabbed panel sits over the map, so it gets Tab before the map mode does.
+        if (this.game.ui?.cycleOpenPanelTab(dir)) return;
         if (this.mode === 'build') {
-            this.cycleBuildCategory(e.shiftKey ? -1 : 1);
+            this.cycleBuildCategory(dir);
         } else if (this.mode === 'designate') {
             this.designateMode = this.designateMode === 'chop' ? 'mine' : 'chop';
             this.game.ui.updateModeDisplay(this);

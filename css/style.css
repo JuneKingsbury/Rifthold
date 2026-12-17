@@ -6310,6 +6310,13 @@ details.settings-debug > summary::marker {
     mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
     padding-right: 20px;
 }
+/* A mouse can't swipe, so show a thin scrollbar it can see and drag. */
+@media (hover: hover) and (pointer: fine) {
+    #game-container.tabbed-mode :is(.craft-tabs, .arcane-tabs, .story-tabs, .research-tabs, .inv-tabs, .build-panel-tabs) {
+        scrollbar-width: thin;
+        scrollbar-color: #555 transparent;
+    }
+}
 #game-container.tabbed-mode :is(.craft-tab, .arcane-tab, .story-tab-btn, .research-tab-btn, .inv-tab-btn, .build-tab) {
     flex-shrink: 0;
     white-space: nowrap;

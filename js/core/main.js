@@ -4654,6 +4654,24 @@ function initFooterTabs() {
 
     footer.addEventListener('transitionend', () => fitGameFont());
 
+    // In the narrow layout, panel tab rows scroll sideways. Touch swipes them
+    // natively, but a mouse wheel only scrolls vertically, so turn it sideways.
+    // Delegated because the panels re-render their tab rows.
+    const TAB_ROW_SELECTOR = '.craft-tabs, .arcane-tabs, .story-tabs, .research-tabs, .inv-tabs, .build-panel-tabs';
+    document.addEventListener('wheel', (e) => {
+        if (!container.classList.contains('tabbed-mode')) return;
+        const row = e.target.closest?.(TAB_ROW_SELECTOR);
+        if (!row || row.scrollWidth <= row.clientWidth) return;
+        // A trackpad's sideways swipe already scrolls the row.
+        if (Math.abs(e.deltaX) >= Math.abs(e.deltaY)) return;
+        // Normalise to pixels: deltaMode 1 is lines, 2 is pages.
+        let dy = e.deltaY;
+        if (e.deltaMode === 1) dy *= 16;
+        else if (e.deltaMode === 2) dy *= row.clientWidth;
+        e.preventDefault();
+        row.scrollLeft += dy;
+    }, { passive: false });
+
     footer.addEventListener('click', (e) => {
         const isTabbed = footer.classList.contains('tabbed') || _autoWantsTabbed();
         if (e.target.closest('[data-footer-size]')) {
