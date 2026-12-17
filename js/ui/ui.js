@@ -5512,6 +5512,7 @@ export class UI {
                 .map(([v, label]) => `<option value="${v}"${tutLevel === v ? ' selected' : ''}>${escapeHtml(label)}</option>`).join('')
             + `</select></div>`;
         general += this._settingsCheck('set-tutorial-arrows', s.showTutorialArrows !== false, 'window.game.settings.showTutorialArrows=this.checked;window.game.saveSettingsToStorage()', t('ui.settings.opt_tutorial_arrows'));
+        general += this._settingsCheck('set-objectives', s.showObjectives !== false, 'window.game.settings.showObjectives=this.checked;window.game.saveSettingsToStorage();window.game.ui.updateTutorialNote(window.game)', t('ui.settings.opt_objectives'));
         general += `</div>`;
 
         general += `<div class="settings-section"><div class="settings-section-title">${escapeHtml(t('ui.settings.section_accessibility'))}</div>`;

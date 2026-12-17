@@ -1,6 +1,9 @@
 import { installTutorialPointer } from './ui-tutorial-pointer.js';
 import { escapeHtml, isTouchUI, isCompactLayout, touchText } from './ui-utils.js';
 import { t } from '../core/i18n.js';
+import { CONFIG, REALMS, RESEARCH, BUILDINGS } from '../core/config.js';
+import { chainName } from '../systems/ruins.js';
+import { getRecommendedObjective } from '../systems/objectives.js';
 
 export function installTutorialPanel(UI) {
     Object.assign(UI.prototype, tutorialMethods);
@@ -23,6 +26,49 @@ const formatStepText = (text) => withBold(withKeycaps(text));
 const NOTE_WIDTH_KEY = 'tutorialNoteWidth';
 const NOTE_MIN_WIDTH = 200;
 
+
+
+/** Title and description for an objective step (see getRecommendedObjective). */
+function objectiveText(step) {
+    switch (step.kind) {
+        case 'research': {
+            const name = RESEARCH[step.research]?.name || step.research;
+            return { title: t('ui.objectives.research.title', { name }), desc: t(`ui.objectives.research.desc_${step.purpose}`, { name }) };
+        }
+        case 'build': {
+            const name = BUILDINGS[step.building]?.name || step.building;
+            const which = step.building === 'void_nexus' ? 'nexus' : 'gate';
+            return { title: t('ui.objectives.build.title', { name }), desc: t(`ui.objectives.build.desc_${which}`, { name }) };
+        }
+        case 'wave':
+            return { title: t('ui.objectives.wave.title', { n: step.wave }), desc: t('ui.objectives.wave.desc') };
+        case 'breach': {
+            const chain = chainName(step.chain);
+            let desc = t(step.discovered ? 'ui.objectives.breach.desc' : 'ui.objectives.breach.desc_unfound', { chain });
+            if (!CONFIG.PEACEFUL_MODE) desc += ' ' + t('ui.objectives.breach.guardians');
+            return { title: t('ui.objectives.breach.title', { chain }), desc };
+        }
+        case 'attune': {
+            const chain = chainName(step.chain);
+            return { title: t('ui.objectives.attune.title', { chain }), desc: t('ui.objectives.attune.desc', { chain }) };
+        }
+        case 'explore': {
+            const realm = REALMS[step.realm].name;
+            return { title: t('ui.objectives.explore.title', { realm }), desc: t('ui.objectives.explore.desc', { realm }) };
+        }
+        case 'boss': {
+            const realm = REALMS[step.realm].name;
+            const boss = REALMS[step.realm].boss?.name || realm;
+            const chain = chainName(step.chain);
+            return { title: t('ui.objectives.boss.title', { boss, realm }), desc: t('ui.objectives.boss.desc', { boss, realm, chain }) };
+        }
+    }
+    return { title: '', desc: '' };
+}
+
+// Crypt steps only get a button once the crypt is on the map, so the hint never reveals its location.
+const objectiveHasGoTo = (step) => step.kind !== 'breach' || step.discovered;
+
 const tutorialMethods = {
     initTutorialNote() {
         this._tutorialExpanded = true;
@@ -43,6 +89,12 @@ const tutorialMethods = {
                 this.game.tutorial.acknowledge(this.game);
             } else if (cls.contains('tutorial-skip')) {
                 this.game.tutorial.skip(this.game);
+            } else if (cls.contains('objective-goto')) {
+                this._goToObjective(this.game);
+            } else if (cls.contains('objective-hide')) {
+                this.game.settings.showObjectives = false;
+                this.game.saveSettingsToStorage?.();
+                this.updateTutorialNote(this.game);
             }
         });
         this.initTutorialPointer();
@@ -93,8 +145,7 @@ const tutorialMethods = {
 
         const tutorial = game.tutorial;
         if (!game.settings.showTutorial || tutorial.isFinished()) {
-            el.style.display = 'none';
-            this._tutorialHtml = null;
+            this._renderObjectiveNote(game);
             return;
         }
 
@@ -117,8 +168,7 @@ const tutorialMethods = {
         } else {
             const task = tutorial.getCurrentTask();
             if (!task) {
-                el.style.display = 'none';
-                this._tutorialHtml = null;
+                this._hideTutorialNote();
                 return;
             }
             const step = tutorial.currentStep + 1;
@@ -138,6 +188,12 @@ const tutorialMethods = {
             }
         }
 
+        this._showTutorialNoteHtml(html);
+    },
+
+    /** Writes the note's HTML, only touching the DOM when it changed. */
+    _showTutorialNoteHtml(html) {
+        const el = this._tutorialEl;
         if (this._tutorialExpanded) html += '<div class="tutorial-resize"></div>';
 
         el.style.display = 'block';
@@ -147,6 +203,68 @@ const tutorialMethods = {
         if (html !== this._tutorialHtml) {
             this._tutorialHtml = html;
             el.innerHTML = html;
+        }
+    },
+
+    _hideTutorialNote() {
+        this._tutorialEl.style.display = 'none';
+        this._tutorialHtml = null;
+        this._objective = null;
+    },
+
+    // After the tutorial (or with it turned off), the note shows one recommended objective.
+    _renderObjectiveNote(game) {
+        const step = game.settings.showObjectives !== false ? getRecommendedObjective(game) : null;
+        this._objective = step;
+        if (!step) {
+            this._hideTutorialNote();
+            return;
+        }
+        const text = objectiveText(step);
+        const toggle = this._tutorialExpanded
+            ? '<span class="tutorial-collapse">&minus;</span>'
+            : '<span class="tutorial-expand">+</span>';
+        let html = `<div class="tutorial-header"><span class="tutorial-step">${escapeHtml(t('ui.objectives.header'))}</span>${toggle}</div>`
+            + `<div class="tutorial-title">${escapeHtml(touchText(text.title))}</div>`;
+        if (this._tutorialExpanded) {
+            html += `<div class="tutorial-desc">${formatStepText(touchText(text.desc))}</div>`;
+            if (step.raisesCap) html += `<div class="tutorial-help">${formatStepText(t('ui.objectives.reward_cap'))}</div>`;
+            if (objectiveHasGoTo(step)) html += `<button class="objective-goto">${escapeHtml(t('ui.tutorial_ui.go_to'))}</button>`;
+            html += `<div class="objective-hide">${escapeHtml(t('ui.objectives.hide'))}</div>`;
+        }
+        this._showTutorialNoteHtml(html);
+    },
+
+    // Opens the panel (or centers the map on the spot) where the objective is done.
+    _goToObjective(game) {
+        const step = this._objective;
+        if (!step) return;
+        switch (step.kind) {
+            case 'research':
+                if (!this.researchPanelVisible) this.toggleResearchPanel();
+                break;
+            case 'build':
+                game.input.buildType = step.building;
+                game.input.setBuildCategory(BUILDINGS[step.building].category);
+                game.input.setMode('build');
+                break;
+            case 'wave':
+            case 'explore':
+            case 'boss': {
+                const tab = step.kind === 'wave' ? 'nexus' : 'expeditions';
+                if (this.arcanePanelVisible) {
+                    this._arcaneTab = tab;
+                    this._lastArcaneHtml = '';
+                    this.updateArcanePanel();
+                } else {
+                    this.toggleArcanePanel(tab);
+                }
+                break;
+            }
+            case 'breach':
+            case 'attune':
+                game.camera.centerOn(step.x, step.y);
+                break;
         }
     },
 };

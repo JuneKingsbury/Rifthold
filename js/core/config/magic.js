@@ -326,7 +326,7 @@ export const RESEARCH = {
     warrior_training: { cost: 150, requires: ['metalworking'], tab: 'crafting' },
     warding: { cost: 250, requires: ['runecraft'], tab: 'rifts' },
     fortification: { cost: 350, requires: ['warding', 'metalworking'], tab: 'rifts' },
-    void_summoning: { cost: 550, requires: ['ley_channeling'], tab: 'rifts', requiresMilestone: { stat: 'raidsDefeated', min: 1 } },
+    void_summoning: { cost: 550, requires: ['ley_channeling'], tab: 'rifts' },
     void_architecture: { cost: 400, requires: ['fortification'], tab: 'rifts' },
     void_forging: { cost: 750, requires: ['void_summoning', 'runeforging'], tab: 'crafting', requiresTabCount: 3 },
     planar_rift: { cost: 300, requires: ['arcane_infusion'], tab: 'rifts' },

@@ -5785,7 +5785,8 @@ details.settings-debug > summary::marker {
     margin: 6px 0 8px;
 }
 
-#tutorial-note .tutorial-goto {
+#tutorial-note .tutorial-goto,
+#tutorial-note .objective-goto {
     display: block;
     width: 100%;
     padding: 5px 8px;
@@ -5800,7 +5801,8 @@ details.settings-debug > summary::marker {
     transition: background 0.15s;
 }
 
-#tutorial-note .tutorial-goto:hover {
+#tutorial-note .tutorial-goto:hover,
+#tutorial-note .objective-goto:hover {
     background: #4a4a3e;
 }
 
@@ -5870,7 +5872,8 @@ details.settings-debug > summary::marker {
     background: #5a5a3e;
 }
 
-#tutorial-note .tutorial-skip {
+#tutorial-note .tutorial-skip,
+#tutorial-note .objective-hide {
     margin-top: 6px;
     text-align: center;
     font-size: 0.91em;
@@ -5878,7 +5881,8 @@ details.settings-debug > summary::marker {
     cursor: pointer;
 }
 
-#tutorial-note .tutorial-skip:hover {
+#tutorial-note .tutorial-skip:hover,
+#tutorial-note .objective-hide:hover {
     color: #ccc;
     text-decoration: underline;
 }

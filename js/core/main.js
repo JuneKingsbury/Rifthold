@@ -252,6 +252,7 @@ class Game {
             showTutorial: true,
             tutorialLevel: 'some',
             showTutorialArrows: true,
+            showObjectives: true,
             fpsCap: 60,
             enableFullscreen: false,
             keyBindings: {},
@@ -3891,7 +3892,7 @@ class Game {
             notificationDuration: 100, showDamageFlash: true, showCombatParticles: true, showProjectiles: true,
             showEquipmentOverlays: true, showProgressBars: true, showPortalPath: true, showBreathing: true, showWalkSway: true, showAttackSwing: true, showActionAnimations: true, showTreeSway: true, showTerrainDetail: true, showExpeditionExtras: true, reduceMotion: false, layoutMode: 'auto',
             musicVolume: 50, sfxVolume: 50, temperatureUnit: 'F', ditherDistance: 'light',
-            ditherQuality: 'medium', showColonistHighlight: false, showTutorial: true, showTutorialArrows: true,
+            ditherQuality: 'medium', showColonistHighlight: false, showTutorial: true, showTutorialArrows: true, showObjectives: true,
             enableFullscreen: false, keepScreenAwake: false, haptics: true,
         });
         this.settings.keyBindings = keep;
@@ -6331,6 +6332,7 @@ _onDOMReady(() => {
             s.toolbarMode = document.getElementById('start-toolbar-mode').value;
             s.largeClickTargets = document.getElementById('start-large-clicks').checked;
             s.haptics = document.getElementById('start-haptics').checked;
+            s.showObjectives = document.getElementById('start-objectives').checked;
             s.pauseOnFocusLoss = document.getElementById('start-pause-focus').checked;
             s.colorblindMode = document.getElementById('start-colorblind').value;
             s.notificationDuration = parseInt(document.getElementById('start-notif-dur').value) || 100;
@@ -6410,6 +6412,7 @@ _onDOMReady(() => {
             if (s.toolbarMode != null) document.getElementById('start-toolbar-mode').value = s.toolbarMode;
             if (s.largeClickTargets != null) document.getElementById('start-large-clicks').checked = s.largeClickTargets;
             if (s.haptics != null) document.getElementById('start-haptics').checked = s.haptics;
+            if (s.showObjectives != null) document.getElementById('start-objectives').checked = s.showObjectives;
             if (s.pauseOnFocusLoss != null) document.getElementById('start-pause-focus').checked = s.pauseOnFocusLoss;
             if (s.colorblindMode != null) document.getElementById('start-colorblind').value = s.colorblindMode;
             if (s.notificationDuration != null) document.getElementById('start-notif-dur').value = s.notificationDuration;
@@ -6578,6 +6581,7 @@ _onDOMReady(() => {
         document.getElementById('start-notif-dur').value = '100';
         document.getElementById('start-layout-mode').value = 'auto';
         document.getElementById('start-haptics').checked = true;
+        document.getElementById('start-objectives').checked = true;
         if (_isMobileApp || isTouchUI()) _applyTouchStartScreenDefaults();
         document.getElementById('start-temp-unit').value = 'F';
         document.getElementById('start-music-vol').value = 50;
@@ -6887,6 +6891,7 @@ _onDOMReady(() => {
             toolbarMode: document.getElementById('start-toolbar-mode').value,
             largeClickTargets: document.getElementById('start-large-clicks').checked,
             haptics: document.getElementById('start-haptics').checked,
+            showObjectives: document.getElementById('start-objectives').checked,
             pauseOnFocusLoss: document.getElementById('start-pause-focus').checked,
             colorblindMode: document.getElementById('start-colorblind').value,
             notificationDuration: parseInt(document.getElementById('start-notif-dur').value) || 100,

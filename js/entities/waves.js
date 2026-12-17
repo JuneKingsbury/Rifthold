@@ -9,31 +9,37 @@ import { attackStructure, getColonistTargetPriority, tickHostileStatusEffects } 
 import { haptic } from '../ui/ui-utils.js';
 import { t as tr, ref } from '../core/i18n.js';
 
+/**
+ * @brief Whether the game state currently meets a colony milestone's condition.
+ *
+ * Ignores whether the milestone was already recorded as reached, so callers can
+ * use it both to award milestones and to judge progress toward them.
+ *
+ * @param {object} game Game instance.
+ * @param {object} ms Entry from COLONY_MILESTONES.
+ * @return {boolean} True if the milestone's condition holds.
+ */
+export function isColonyMilestoneSatisfied(game, ms) {
+    const completedRealms = game.exploration?.completedRealms || new Set();
+    if (ms.type === 'wave') return (game.waves?.highestWaveCompleted || 0) >= ms.threshold;
+    if (ms.type === 'realm_order') {
+        return Object.entries(REALMS).some(([key, def]) => def.chainOrder === ms.order && completedRealms.has(key));
+    }
+    if (ms.type === 'chains_completed') return countCompletedChains(completedRealms) >= ms.count;
+    return false;
+}
+
 // Evaluates all unearned colony milestones against the current game state.
 // Each newly satisfied milestone raises the colonist cap (see getColonistCap).
 // Returns the number of milestones reached this call.
 export function checkColonyMilestones(game) {
     if (!game.colonyMilestonesReached) game.colonyMilestonesReached = new Set();
-    const completedRealms = game.exploration?.completedRealms || new Set();
-    const highestWave = game.waves?.highestWaveCompleted || 0;
-    const chainsDone = countCompletedChains(completedRealms);
 
     let reached = 0;
     for (const ms of COLONY_MILESTONES) {
         if (game.colonyMilestonesReached.has(ms.key)) continue;
 
-        let satisfied = false;
-        if (ms.type === 'wave') {
-            satisfied = highestWave >= ms.threshold;
-        } else if (ms.type === 'realm_order') {
-            for (const [key, def] of Object.entries(REALMS)) {
-                if (def.chainOrder === ms.order && completedRealms.has(key)) { satisfied = true; break; }
-            }
-        } else if (ms.type === 'chains_completed') {
-            satisfied = chainsDone >= ms.count;
-        }
-
-        if (satisfied) {
+        if (isColonyMilestoneSatisfied(game, ms)) {
             const before = game.waves?.getColonistCap(game);
             game.colonyMilestonesReached.add(ms.key);
             const after = game.waves?.getColonistCap(game);
