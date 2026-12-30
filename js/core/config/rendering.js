@@ -3,6 +3,12 @@ export const RENDER_CONFIG = {
     fontHeightMult: 1.15,
     bgColor: '#000000',
     cursorBg: '#444',
+    // Furniture move targeting: the piece being moved, and the cursor tile when
+    // it can (valid) or can't (invalid) go there. moveSourceOverlay tints sprites.
+    moveSourceBg: '#3a3010',
+    moveSourceOverlay: '#ffcc44',
+    moveValidBg: '#1a3a1a',
+    moveInvalidBg: '#3a1a1a',
     selectionBgZone: '#2a3a2a',
     selectionBgBuild: '#3a2a2a',
     nightMaxDarkness: 0.55,

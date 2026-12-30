@@ -4,7 +4,8 @@
  * queues the resulting build/gather tasks. Driven by player input, not the tick
  * loop. Colonists later execute the queued tasks.
  */
-import { BUILDINGS, RESOURCES, UNBUILDABLE_TERRAIN, WORK_CONFIG, INDESTRUCTIBLE_STRUCTURES, PLANT_STRUCTURES } from '../core/config.js';
+import { BUILDINGS, RESOURCES, UNBUILDABLE_TERRAIN, WORK_CONFIG, INDESTRUCTIBLE_STRUCTURES, PLANT_STRUCTURES, IMPASSABLE_STRUCTURES } from '../core/config.js';
+import { teleportEntity } from './movement-lerp.js';
 
 // Extra maxCount slots a building gets beyond its base def.maxCount: a
 // research-driven bonus stored on game[maxCountBonusKey], plus a special-case
@@ -174,4 +175,177 @@ export function cancelDesignation(game, x, y) {
             workAmount: PLANT_STRUCTURES.has(tile.structure) ? BUILDINGS[tile.structure].work : WORK_CONFIG.deconstructWork,
         });
     }
+}
+
+// Task types tied to the station on their tile (crafting, cooking, enchanting,
+// research, repairs). They follow a moved structure to its new tile. Other tasks
+// that can share a tile (farming, hunting) belong to the tile, not the furniture.
+const STRUCTURE_BOUND_TASKS = new Set(['craft', 'cook', 'enchant', 'research', 'repair', 'repair_trinket']);
+
+// Animal tasks aimed at a beast circle's tile, which follow the circle.
+const PEN_BOUND_TASKS = new Set(['feed_animal', 'lead_animal']);
+
+// Per-tile fields that describe the structure itself rather than the ground, so
+// they travel with it when it moves. The turret cooldown must travel too, or
+// moving a turret would let it fire again at once.
+const STRUCTURE_TILE_FIELDS = ['structureHp', 'powerPriority', 'pedestalArtifact', 'pedestalCharge', 'pedestalInactive',
+    '_turretLastAttackTick', '_dmgFlashUntil'];
+
+/**
+ * Why the structure at (x, y) can't be moved, as an i18n key, or null if it can.
+ * Only buildable furniture moves: walls, floors, fixed ruin pieces (the Arcane
+ * Core, crypt chests, rift anchors) and noMove pieces (ritual chalk) never do.
+ */
+export function getMoveSourceError(game, x, y) {
+    const tile = game.map[y]?.[x];
+    if (!tile || tile.sealed || !tile.structure) return 'msg.move.not_movable';
+    const def = BUILDINGS[tile.structure];
+    // noMove: pieces whose placement is the point, e.g. ritual chalk, which
+    // worldgen lays out in ruins and the player only builds by hand.
+    if (!def || def.structureType !== 'furniture' || def.noBuild || def.noMove || INDESTRUCTIBLE_STRUCTURES.has(tile.structure)) {
+        return 'msg.move.not_movable';
+    }
+    // A pending deconstruct or replacement build targets this exact tile.
+    if (tile.designation) return 'msg.move.has_order';
+    // Enemies path to the nexus position fixed at wave start.
+    if (tile.structure === 'void_nexus' && game.waves?.active) return 'msg.move.nexus_wave';
+    // Defenses stay put while raiders or wave enemies are on the map, so a fight
+    // can't be won by teleporting turrets around. Hostile wildlife doesn't count.
+    if (def.category === 'Defense' && enemiesOnMap(game)) return 'msg.move.defense_combat';
+    return null;
+}
+
+function enemiesOnMap(game) {
+    const alive = e => e.hp > 0;
+    return !!(game.raiders?.some(alive) || game.waves?.enemies?.some(alive));
+}
+
+function isOccupiedByCreature(game, x, y) {
+    const here = e => e.hp > 0 && e.x === x && e.y === y;
+    if (game.colonists.some(c => !c.onExpedition && here(c))) return true;
+    if (game.entities.some(here)) return true;
+    if (game.raiders?.some(here)) return true;
+    return !!game.waves?.enemies?.some(here);
+}
+
+/**
+ * Why the structure at (fromX, fromY) can't move to (toX, toY), as an i18n key,
+ * or null if it can. The destination follows designateBuild's placement rules,
+ * except it must have no structure (a decorative plant is cleared instead).
+ */
+export function getMoveDestinationError(game, fromX, fromY, toX, toY) {
+    const sourceError = getMoveSourceError(game, fromX, fromY);
+    if (sourceError) return sourceError;
+    if (fromX === toX && fromY === toY) return 'msg.move.same_tile';
+    const tile = game.map[toY]?.[toX];
+    if (!tile || tile.sealed || UNBUILDABLE_TERRAIN.has(tile.terrain)) return 'msg.move.bad_terrain';
+    if (tile.resource) return 'msg.move.blocked';
+    if (tile.structure && !PLANT_STRUCTURES.has(tile.structure)) return 'msg.move.blocked';
+    if (tile.designation) return 'msg.move.blocked';
+    if (!tile.passable) return 'msg.move.bad_terrain';
+    // Solid pieces (the nexus, trade rift) would trap whoever stands there.
+    const type = game.map[fromY][fromX].structure;
+    if (IMPASSABLE_STRUCTURES.has(type) && isOccupiedByCreature(game, toX, toY)) return 'msg.move.occupied';
+    return null;
+}
+
+// Sends a colonist who was walking to or working at a moved piece back to idle,
+// so it re-plans. Other states (fighting, drafted, sleeping) are left alone.
+function resetWorker(c) {
+    c.path = [];
+    if (c.state === 'moving' || c.state === 'working') c.state = 'idle';
+}
+
+/**
+ * Instantly moves a piece of furniture to an empty tile at no cost, keeping its
+ * state: HP, power and pedestal settings, bed owner, penned animals, and station
+ * orders (an order in progress keeps its work and is re-picked up at the new spot).
+ * Returns null on success, else an i18n key for why it failed (nothing changes).
+ */
+export function moveStructure(game, fromX, fromY, toX, toY) {
+    const error = getMoveDestinationError(game, fromX, fromY, toX, toY);
+    if (error) return error;
+    const from = game.map[fromY][fromX];
+    const to = game.map[toY][toX];
+    const type = from.structure;
+
+    // The destination is empty or holds a decorative plant, which any build clears.
+    if (to.structure && game.mapIndex) game.mapIndex.removeStructure(toX, toY, to.structure);
+    to.structure = type;
+    to.passable = !IMPASSABLE_STRUCTURES.has(type);
+    for (const field of STRUCTURE_TILE_FIELDS) {
+        if (from[field] !== undefined) to[field] = from[field];
+        else delete to[field];
+        delete from[field];
+    }
+    from.structure = null;
+    from.passable = true;
+    if (game.mapIndex) {
+        game.mapIndex.removeStructure(fromX, fromY, type);
+        game.mapIndex.addStructure(toX, toY, type);
+    }
+
+    if (type === 'bed') {
+        for (const c of game.colonists) {
+            if (!c.assignedBed || c.assignedBed.x !== fromX || c.assignedBed.y !== fromY) continue;
+            c.assignedBed = { x: toX, y: toY };
+            if (c.state === 'sleeping' && c.x === fromX && c.y === fromY) {
+                // Asleep in it: carry them along, or they wake "on the ground".
+                teleportEntity(c, toX, toY);
+                c.path = [];
+            } else if (c._sleepAfterMove && c.state === 'moving') {
+                // Walking to it: drop the stale path. Their next idle check
+                // heads for the new spot.
+                delete c._sleepAfterMove;
+                c.path = [];
+                c.state = 'idle';
+            }
+        }
+    }
+
+    const queue = game.taskQueue;
+    if (type === 'beast_circle') {
+        for (const a of game.entities) {
+            if (a.penX === fromX && a.penY === fromY) { a.penX = toX; a.penY = toY; }
+        }
+        // A tame being led in, or an animal being moved here, settles at the new spot.
+        for (const task of queue.getAll()) {
+            if (task.penX === fromX && task.penY === fromY) { task.penX = toX; task.penY = toY; }
+        }
+    }
+    // A party gathering at the circle regroups at its new spot.
+    if (type === 'gathering_circle') {
+        for (const exp of game.exploration?.expeditions || []) {
+            if (exp.status === 'gathering' && exp.gatherPos?.x === fromX && exp.gatherPos?.y === fromY) exp.gatherPos = { x: toX, y: toY };
+        }
+    }
+
+    for (const task of queue.getAllByPosition(fromX, fromY)) {
+        if (PEN_BOUND_TASKS.has(task.type) && type === 'beast_circle') {
+            // Keep the claim: the walker re-paths to the task's new tile once idle.
+            const worker = task.status === 'in_progress' ? game.colonists.find(c => c.currentTaskId === task.id) : null;
+            queue.updatePosition(task, toX, toY);
+            if (worker) resetWorker(worker);
+            continue;
+        }
+        if (!STRUCTURE_BOUND_TASKS.has(task.type)) continue;
+        if (task.status === 'in_progress') {
+            // The worker stands by the old spot. Free it so someone takes the
+            // order up at the new one, but keep the work already done.
+            const workDone = task.workDone;
+            const worker = game.colonists.find(c => c.currentTaskId === task.id);
+            queue.release(task.id);
+            task.workDone = workDone;
+            if (worker) {
+                worker.currentTaskId = null;
+                resetWorker(worker);
+            }
+        }
+        queue.updatePosition(task, toX, toY);
+    }
+
+    game.markRoomsDirty();
+    if (game.waves?.active) game.waves.invalidatePathPreview();
+    game.power?.update(game);
+    return null;
 }

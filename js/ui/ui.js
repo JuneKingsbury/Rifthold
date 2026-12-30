@@ -7,7 +7,7 @@ import { getItemTradeValue, itemName, itemDescription } from '../entities/item-r
 import { getComplexStructureAt, getSpellCooldownMult, hasRitualAltar } from '../systems/complexBuildings.js';
 import { getTameChance } from '../entities/taming.js';
 import { getAvailableRecipes, countCraftingOrders } from '../systems/crafting.js';
-import { getMaxCountBonus } from '../systems/building.js';
+import { getMaxCountBonus, getMoveSourceError } from '../systems/building.js';
 import { getTargetPriority, getThreatDisplayHtml, countByKey, adventurerLevelTooltip, animalLevelTooltip, escapeHtml, escapeAttr, jsArg, escapeHtmlKeepEntities, sanitizeHtml, isTouchUI, isCompactLayout, keyHint, haptic, isDevMode, scrollActiveTabIntoView } from './ui-utils.js';
 import { CROP_RESEARCH_REQS } from '../systems/farming.js';
 import { t, tp, tHtml, defName, getLanguage, getAvailableLanguages } from '../core/i18n.js';
@@ -1555,6 +1555,13 @@ export class UI {
             const colonist = this.game.getColonist(input.guardPointTargeting.colonistId);
             let html = `<span class="mode-label" style="color:#88ff88">${escapeHtml(t('ui.main.guard_point_target', { name: colonist.name }))}</span>${cancelBtn}`;
             html += `<span class="mode-hint" style="color:#66ff66">${escapeHtml(t(touch ? 'ui.main.guard_point_hint_touch' : 'ui.main.guard_point_hint'))}</span>`;
+            this.elements.modeBar.innerHTML = html;
+            return;
+        }
+        if (input.moveTargeting) {
+            const name = buildingName(input.moveTargeting.type);
+            let html = `<span class="mode-label" style="color:#ffcc66">${escapeHtml(t('ui.main.move_target', { name }))}</span>${cancelBtn}`;
+            html += `<span class="mode-hint" style="color:#ddbb66">${escapeHtml(t(touch ? 'ui.main.move_hint_touch' : 'ui.main.move_hint'))}</span>`;
             this.elements.modeBar.innerHTML = html;
             return;
         }
@@ -3183,6 +3190,17 @@ export class UI {
         return html;
     }
 
+    // Move button for movable furniture. Pieces that can't move at all get none;
+    // a temporary block (a pending order, enemies near a defense) shows it disabled.
+    _buildMoveButtonHtml(x, y) {
+        const error = getMoveSourceError(this.game, x, y);
+        if (error === 'msg.move.not_movable') return '';
+        const attrs = error
+            ? `disabled title="${escapeAttr(t(error))}"`
+            : `onclick="window.game.startMoveStructure(${x},${y})" title="${escapeAttr(t('ui.tile.move_tip'))}"`;
+        return `<div class="info-actions"><button ${attrs}>${escapeHtml(t('ui.tile.move'))}</button></div>`;
+    }
+
     _buildBedInfoHtml(tile, x, y) {
         let html = '';
         const assigned = this.game.colonists.find(c =>
@@ -3474,6 +3492,7 @@ export class UI {
                 html += `<div class="info-row" style="color:${hpColor}">${escapeHtml(t('ui.tile.structure_hp', { hp: currentHp, max: maxHp }))}</div>`;
             }
             html += this.getStructureDescription(tile.structure, x, y);
+            html += this._buildMoveButtonHtml(x, y);
         }
         if (tile.floor) {
             html += `<div class="info-row" style="color:#999">${escapeHtml(t('ui.tile.floor', { name: buildingName(tile.floor) }))}</div>`;
@@ -3769,6 +3788,7 @@ export class UI {
                 html += `<div class="info-row" style="color:${hpColor}">${escapeHtml(t('ui.tile.structure_hp', { hp: currentHp, max: maxHp }))}</div>`;
             }
             html += this.getStructureDescription(tile.structure, x, y);
+            html += this._buildMoveButtonHtml(x, y);
             if (tile.structure === 'arcane_core') {
                 const cs = getComplexStructureAt(this.game, x, y);
                 if (cs) {

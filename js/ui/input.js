@@ -1,6 +1,6 @@
 import { CONFIG, CROPS, FARMABLE_TERRAIN, UNBUILDABLE_TERRAIN, BUILDINGS, PLANT_STRUCTURES, BUILD_CATEGORIES, DRAG_BUILD_TYPES, SPELLS, ALL_ITEMS, DEFAULT_KEYMAP, COMPLEX_STRUCTURES } from '../core/config.js';
 import { getTilePedestalStats } from '../systems/artifacts.js';
-import { designateBuild, designateChop, designateMine, cancelDesignation } from '../systems/building.js';
+import { designateBuild, designateChop, designateMine, cancelDesignation, getMoveSourceError } from '../systems/building.js';
 import { designateFarmZone, removeFarmZone, CROP_RESEARCH_REQS } from '../systems/farming.js';
 import { isPassable, isDraftBreakableWall, isDraftInteractable } from '../world/map.js';
 import { manhattanDist } from '../world/pathfinding.js';
@@ -92,6 +92,8 @@ export class InputHandler {
         this.rallyMode = false;
         this.spellTargeting = null;
         this.guardPointTargeting = null;
+        // { x, y, type } of furniture being moved: the next left click picks its new tile.
+        this.moveTargeting = null;
 
         this.actions = this.buildActions();
         this.keyToAction = {};
@@ -623,6 +625,7 @@ export class InputHandler {
         if (this.spellTargeting) { this.cancelSpellTargeting(); return; }
         if (this.guardPointTargeting) { this.cancelGuardPointTargeting(); return; }
         if (this.penReassignTargeting) { this.cancelPenReassignTargeting(); return; }
+        if (this.moveTargeting) { this.cancelMoveTargeting(); return; }
         const ui = this.game.ui;
         if (ui.closeMoreMenu?.()) return;
         const hadPanel = ui.priorityPanelVisible || ui.craftPanelVisible ||
@@ -782,6 +785,7 @@ export class InputHandler {
 
     setMode(mode) {
         this.mode = mode;
+        this.moveTargeting = null;
         this.deconstructMode = false;
         this.touchPanMode = false;
         this.dragStart = null;
@@ -821,6 +825,15 @@ export class InputHandler {
                 this.executeGuardPointTarget(pos);
             } else {
                 this.cancelGuardPointTargeting();
+            }
+            return;
+        }
+
+        if (this.moveTargeting) {
+            if (e.button === 0) {
+                this.executeMoveTarget(pos);
+            } else {
+                this.cancelMoveTargeting();
             }
             return;
         }
@@ -1228,6 +1241,8 @@ export class InputHandler {
             this.dragStart = null;
             this.dragEnd = null;
             haptic(15);
+            // A long press is the touch right-click, which backs out of a move.
+            if (this.moveTargeting) { this.cancelMoveTargeting(); return; }
             const tile = this.game.map[pos.y]?.[pos.x];
             const anyDrafted = this.game.colonists.some(c => c.drafted && c.hp > 0);
             if (this.mode === 'normal' && !this.rallyMode && !anyDrafted && !tile?.designation) {
@@ -1249,7 +1264,7 @@ export class InputHandler {
     // beside other colonists.
     _snapTapToColonist(pos) {
         if (!pos || !this._touchStartPos || this.spellTargeting || this.guardPointTargeting ||
-            this.penReassignTargeting || this.rallyMode || this.destroyMode) return null;
+            this.penReassignTargeting || this.moveTargeting || this.rallyMode || this.destroyMode) return null;
         if ((this.game.selectedColonists || []).some(c => c.drafted && c.hp > 0)) return null;
         const live = this.game.colonists.filter(c => c.hp > 0 && !c.onExpedition);
         if (live.some(c => c.x === pos.x && c.y === pos.y)) return null;
@@ -1364,7 +1379,7 @@ export class InputHandler {
     // anything but a colonist sends them there (a tap on a colonist still selects it).
     _tapMovesDrafted(pos) {
         if (!pos || this.spellTargeting || this.guardPointTargeting || this.penReassignTargeting ||
-            this.rallyMode || this.destroyMode) return false;
+            this.moveTargeting || this.rallyMode || this.destroyMode) return false;
         const selected = this.game.selectedColonists || [];
         if (!selected.some(c => c.drafted && c.hp > 0)) return false;
         return !this.game.colonists.some(c => c.x === pos.x && c.y === pos.y && c.hp > 0);
@@ -1478,6 +1493,10 @@ export class InputHandler {
             this.executePenReassignTarget(pos);
             return;
         }
+        if (this.moveTargeting) {
+            this.executeMoveTarget(pos);
+            return;
+        }
         if (this.rallyMode) {
             this.handleRightClick(pos);
             return;
@@ -1552,6 +1571,7 @@ export class InputHandler {
     startSpellTargeting(colonistId, spellKey) {
         const spell = SPELLS[spellKey];
         if (!spell || spell.castType !== 'targeted') return;
+        this.moveTargeting = null;
         this.spellTargeting = { colonistId, spellKey, spell };
         this.game.notifications.push({ text: tr('ui.input.spell_target', { spell: spell.name }), tick: this.game.tick, type: 'event' });
         this.game.ui.updateModeDisplay(this);
@@ -1564,6 +1584,7 @@ export class InputHandler {
     }
 
     startPenReassignTargeting(animalId) {
+        this.moveTargeting = null;
         this.penReassignTargeting = { animalId };
         this.game.notifications.push({ text: tr('ui.input.pen_target', { building: buildingName('beast_circle') }), tick: this.game.tick, type: 'event' });
         this.game.ui.updateModeDisplay(this);
@@ -1601,7 +1622,53 @@ export class InputHandler {
         this.game.ui.updateModeDisplay(this);
     }
 
+    startMoveTargeting(x, y) {
+        this.spellTargeting = null;
+        this.guardPointTargeting = null;
+        this.penReassignTargeting = null;
+        if (this.mode !== 'normal') this.setMode('normal');
+        // Pan mode turns taps into drags, so a tap could never place the piece.
+        if (this.touchPanMode) this.toggleTouchPanMode();
+        const type = this.game.map[y][x].structure;
+        this.moveTargeting = { x, y, type };
+        const name = buildingName(type);
+        this.game.notifications.push({ text: tr('ui.input.move_target', { name }), tick: this.game.tick, type: 'event' });
+        this.game.ui.updateModeDisplay(this);
+    }
+
+    cancelMoveTargeting() {
+        this.moveTargeting = null;
+        this.game.notifications.push({ text: tr('ui.input.move_cancelled'), tick: this.game.tick, type: 'event' });
+        this.game.ui.updateModeDisplay(this);
+    }
+
+    // Clicking the piece itself again backs out. A bad tile keeps targeting
+    // active (with the reason) so the player can pick another one.
+    executeMoveTarget(pos) {
+        const { x, y, type } = this.moveTargeting;
+        // The piece was destroyed or swapped (a raid, a save load) since targeting began.
+        if (this.game.map[y]?.[x]?.structure !== type) {
+            this.moveTargeting = null;
+            this.game.notifications.push({ text: tr('msg.move.not_movable'), tick: this.game.tick, type: 'warning' });
+            this.game.ui.updateModeDisplay(this);
+            return;
+        }
+        if (pos.x === x && pos.y === y) { this.cancelMoveTargeting(); return; }
+        if (!this.game.moveStructureTo(x, y, pos.x, pos.y)) {
+            // The piece itself is gone or now has an order on it: stop targeting.
+            if (getMoveSourceError(this.game, x, y)) {
+                this.moveTargeting = null;
+                this.game.ui.updateModeDisplay(this);
+            }
+            return;
+        }
+        this.moveTargeting = null;
+        haptic(15);
+        this.game.ui.updateModeDisplay(this);
+    }
+
     startGuardPointTargeting(colonistId) {
+        this.moveTargeting = null;
         this.guardPointTargeting = { colonistId };
         const colonist = this.game.getColonist(colonistId);
         this.game.notifications.push({ text: tr('ui.input.guard_target', { name: colonist.name }), tick: this.game.tick, type: 'event' });

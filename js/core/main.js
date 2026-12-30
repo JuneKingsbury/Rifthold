@@ -43,7 +43,8 @@ import { saveGame, loadGame, hasSave, exportSave, importSave, saveToSlot, loadFr
 import { getGdriveAPI } from './gdrive-web.js';
 import { escapeHtml, escapeAttr, jsArg, isTouchUI, isDevMode } from '../ui/ui-utils.js';
 import { getLanguage, getAvailableLanguages, t, tp, ref, defRef } from './i18n.js';
-import { resourceName, entityName, raceName, idLabel } from './names.js';
+import { resourceName, entityName, raceName, idLabel, buildingName } from './names.js';
+import { getMoveSourceError, moveStructure } from '../systems/building.js';
 import { applyDomI18n } from '../ui/i18n-dom.js';
 import { initResizeHandles } from '../ui/resize.js';
 import { SpatialHash } from '../world/spatial.js';
@@ -54,7 +55,7 @@ import { renderGlossaryHTML, initGlossaryInteraction } from '../ui/glossary.js';
 import { spawnProjectileImpact, spawnParticle } from '../ui/overlay-renderer.js';
 import { renderChangelogHTML, initChangelogInteraction, renderCreditsHTML } from '../ui/changelog.js';
 import { checkComplexStructures, hasRitualAltar } from '../systems/complexBuildings.js';
-import { COMPLEX_STRUCTURES, PLANT_STRUCTURES } from './config.js';
+import { COMPLEX_STRUCTURES, PLANT_STRUCTURES, BUILDINGS } from './config.js';
 import { updateAutoRepair } from '../systems/auto-repair.js';
 import { StorySystem } from '../systems/story.js';
 import { TutorialSystem } from '../systems/tutorial.js';
@@ -1404,6 +1405,69 @@ class Game {
         this.resources.addItem({ ...ALL_ITEMS[key], key });
         this.notifications.push({ text: t('msg.main.pedestal_retrieved', { item: ALL_ITEMS[key]?.name || key }), tick: this.tick, type: 'success' });
         this.ui.showTileInfo(tile, x, y);
+    }
+
+    // Info-panel Move button: pick a new tile for the furniture at (x, y).
+    startMoveStructure(x, y) {
+        const error = getMoveSourceError(this, x, y);
+        if (error) {
+            this.notifications.push({ text: t(error), tick: this.tick, type: 'warning' });
+            return;
+        }
+        this.input.startMoveTargeting(x, y);
+    }
+
+    // Instantly moves the furniture at (fromX, fromY) to (toX, toY) for free, with
+    // a poof at both ends. Returns true on success; on failure it posts the reason.
+    moveStructureTo(fromX, fromY, toX, toY) {
+        const type = this.map[fromY]?.[fromX]?.structure;
+        const error = moveStructure(this, fromX, fromY, toX, toY);
+        if (error) {
+            this.notifications.push({ text: t(error), tick: this.tick, type: 'warning' });
+            return false;
+        }
+        const color = BUILDINGS[type]?.color;
+        this._spawnMovePoof(fromX, fromY, color);
+        this._spawnMovePoof(toX, toY, color);
+        window.soundManager?.playSFXAt('spell_teleport', toX, toY);
+        this.renderer?.markTileDirty?.(fromX, fromY);
+        this.renderer?.markTileDirty?.(toX, toY);
+        this.renderer?.invalidateTickCaches?.();
+        if (this.minimap) this.minimap.markTerrainDirty();
+        this.notifications.push({ text: t('msg.move.moved', { name: buildingName(type) }), tick: this.tick, type: 'success' });
+        // Same panel a click on the new tile shows.
+        this.input.selectAt({ x: toX, y: toY });
+        return true;
+    }
+
+    // A puff of square smoke with a few sparks in the furniture's own colour.
+    _spawnMovePoof(x, y, color) {
+        for (let i = 0; i < 14; i++) {
+            const angle = Math.random() * Math.PI * 2;
+            const speed = 0.4 + Math.random() * 0.8;
+            spawnParticle(this, {
+                x: x + 0.5 + (Math.random() - 0.5) * 0.4, y: y + 0.5 + (Math.random() - 0.5) * 0.4,
+                vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed - 0.3,
+                decay: 0.9 + Math.random() * 0.6,
+                color: Math.random() < 0.5 ? '#e8e8f0' : '#b8b8c8',
+                size: 4 + Math.random() * 3,
+                alpha: 0.75,
+                shape: 'square',
+            });
+        }
+        for (let i = 0; i < 6; i++) {
+            const angle = Math.random() * Math.PI * 2;
+            const speed = 0.8 + Math.random() * 0.8;
+            spawnParticle(this, {
+                x: x + 0.5, y: y + 0.5,
+                vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
+                decay: 1.4,
+                color: color || '#ffee88',
+                size: 2,
+                alpha: 1,
+                shape: 'square',
+            });
+        }
     }
 
     fulfillTradeRiftRequest(x, y, requestId) {

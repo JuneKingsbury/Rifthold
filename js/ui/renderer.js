@@ -1,5 +1,6 @@
 import { CONFIG, GRASS_TERRAIN, TILE_COLORS, BUILDINGS, PLANT_STRUCTURES, ALL_ITEMS, RENDER_CONFIG, COMBAT_VISUALS, COMPLEX_STRUCTURES, SEASON_EFFECTS } from '../core/config.js';
 import { getTilePedestalStats } from '../systems/artifacts.js';
+import { getMoveDestinationError } from '../systems/building.js';
 import { writeTileVisuals, SEALED_BG } from '../world/map.js';
 import { OverlayRenderer, spawnParticle, uiFontScale } from './overlay-renderer.js';
 import { CrtRenderer } from './crt-renderer.js';
@@ -398,6 +399,13 @@ export class Renderer {
     // is off, a full invalidation is pending, or the tile's chunk isn't baked
     // (it will bake fresh). Missing a call is not fatal: the tile loop re-patches
     // any visible tile whose bake state is stale.
+    // Drops the per-tick structure and entity caches, for changes made between
+    // ticks (e.g. moving furniture while paused) that must show at once.
+    invalidateTickCaches() {
+        this._lastStructureTick = null;
+        this._lastEntityMapKey = null;
+    }
+
     markTileDirty(x, y) {
         if (!this._chunkBaked || this._terrainDirty) return;
         if (x < 0 || y < 0 || x >= CONFIG.MAP_WIDTH || y >= CONFIG.MAP_HEIGHT) return;
@@ -1159,6 +1167,18 @@ export class Renderer {
             }
         }
 
+        // Furniture move targeting: tint the piece being moved, and colour the
+        // tile under the cursor by whether it can go there.
+        const moveTargeting = game.input.moveTargeting;
+        let moveSourceKey = -1, moveCursorKey = -1, moveCursorOk = false;
+        if (moveTargeting && map[moveTargeting.y]?.[moveTargeting.x]?.structure === moveTargeting.type) {
+            moveSourceKey = moveTargeting.y * mapW + moveTargeting.x;
+            if (cursor && cursor.x >= 0 && cursor.y >= 0 && cursor.x < mapW && cursor.y < CONFIG.MAP_HEIGHT) {
+                moveCursorKey = cursor.y * mapW + cursor.x;
+                moveCursorOk = !getMoveDestinationError(game, moveTargeting.x, moveTargeting.y, cursor.x, cursor.y);
+            }
+        }
+
         // Compute delta time for per-frame decay effects (grass boost, door flash)
         const nowMs = now;
         const dt = this._lastFrameTime ? Math.min((nowMs - this._lastFrameTime) / 1000, 0.1) : 0.016;
@@ -1587,6 +1607,8 @@ export class Renderer {
                 } else if (cursor && cursor.x === wx && cursor.y === wy) {
                     bg = RENDER_CONFIG.cursorBg;
                 }
+                if (tileKey === moveSourceKey) bg = RENDER_CONFIG.moveSourceBg;
+                else if (tileKey === moveCursorKey) bg = moveCursorOk ? RENDER_CONFIG.moveValidBg : RENDER_CONFIG.moveInvalidBg;
 
                 // Static ground cache: this tile's ground layer (terrain bg + terrain/
                 // floor/snow sprite + dither) is already in the pre-loop blit, so the
@@ -1609,7 +1631,7 @@ export class Renderer {
                     && !portalMap.has(tileKey)
                     && !(showPortalPath && portalPathMap.has(tileKey))
                     && !(spellRangeSet && spellRangeSet.has(tileKey))
-                    && !inSelection && !onCursor;
+                    && !inSelection && !onCursor && tileKey !== moveSourceKey;
 
                 /*
                 Each tile can contain several elements that may overlap. Most sprites will not take up the entire tile, so we
@@ -2247,9 +2269,13 @@ export class Renderer {
                 }
 
                 // Draw click and drag selection and build preview background colors with a lower opacity if a sprite was already drawn on that tile.
-                if (spriteDrawn && (inSelection || (cursor && cursor.x === wx && cursor.y === wy))) {
+                if (spriteDrawn && (inSelection || (cursor && cursor.x === wx && cursor.y === wy) || tileKey === moveSourceKey)) {
                     ctx.globalAlpha = 0.35;
-                    if (inSelection && buildDragPreview) {
+                    if (tileKey === moveSourceKey) {
+                        ctx.fillStyle = RENDER_CONFIG.moveSourceOverlay;
+                    } else if (tileKey === moveCursorKey) {
+                        ctx.fillStyle = moveCursorOk ? '#22cc22' : '#cc2222';
+                    } else if (inSelection && buildDragPreview) {
                         if (buildDragPreview.blocked && buildDragPreview.blocked.has(tileKey)) {
                             ctx.fillStyle = '#cc2222';
                         } else if (buildDragPreview.affordable.has(tileKey)) {

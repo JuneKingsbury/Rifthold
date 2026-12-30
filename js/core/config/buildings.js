@@ -84,7 +84,7 @@ export const BUILDINGS = {
     artifact_pedestal: { char: '◆', color: '#ccaa44', cost: { stone: 8, runite: 2 }, work: 35, structureType: 'furniture', category: 'Arcane', research: 'arcane_infusion' },
     trade_rift:        { char: '⇄', color: '#66ccaa', cost: { runite: 3, stone: 6, planks: 4 }, work: 45, structureType: 'furniture', category: 'Arcane', passable: { colonist: false, animal: false, enemy: false }, research: 'trade_routes', maxCount: 1, power: { consumes: 3 } },
     beacon:            { char: '☀', color: '#ffffaa', cost: { stone: 4, runite: 3, planks: 2 }, work: 35, structureType: 'furniture', category: 'Arcane', lightRadius: 24, research: 'brilliance', power: { consumes: 1 } },
-    ritual_chalk:      { char: '◌', color: '#cc99ff', bg: '#2a1a3a', cost: { void_essence: 1 }, work: 8, structureType: 'furniture', category: 'Arcane', dragPlace: true, noShadow: true, research: 'ritual_magic' },
+    ritual_chalk:      { char: '◌', color: '#cc99ff', bg: '#2a1a3a', cost: { void_essence: 1 }, work: 8, structureType: 'furniture', category: 'Arcane', dragPlace: true, noShadow: true, research: 'ritual_magic', noMove: true },
     arcane_core:       { char: '◎', color: '#aa66ff', cost: {}, work: 0, structureType: 'furniture', category: 'Arcane', noBuild: true, indestructible: true },
     ancient_chest:     { char: '▣', color: '#d4a84a', bg: '#1c1608', cost: {}, work: 0, structureType: 'furniture', category: 'Arcane', noBuild: true, indestructible: true },
     ancient_chest_open: { char: '▢', color: '#7a6a44', bg: '#1c1608', cost: {}, work: 0, structureType: 'furniture', category: 'Arcane', noBuild: true, indestructible: true },
