@@ -32,6 +32,8 @@ export function designateFarmZone(game, x1, y1, x2, y2, cropType) {
             // Decorative plants are cleared to make room; any other structure blocks.
             const isPlant = PLANT_STRUCTURES.has(tile.structure);
             if (tile.sealed || (tile.structure && !isPlant) || tile.resource || tile.zone) continue;
+            // A pending build order would finish its structure on top of the crops.
+            if (tile.designation?.type === 'build') continue;
             if (isPlant) {
                 if (tile.designation) continue;
                 if (game.mapIndex) game.mapIndex.removeStructure(x, y, tile.structure);

@@ -293,6 +293,8 @@ export class InputHandler {
                     // Plants are replaced by the build, like any other structure
                     // designateBuild accepts; only show real obstacles as blocked.
                     if (tile.structure && !PLANT_STRUCTURES.has(tile.structure)) { blocked.add(key); continue; }
+                    // Furniture can't go on farm tiles (designateBuild refuses them).
+                    if (def.structureType === 'furniture' && tile.zone) { blocked.add(key); continue; }
                 }
                 let canAfford = true;
                 for (const [res, amt] of costEntries) {
@@ -320,7 +322,9 @@ export class InputHandler {
                 if (this._rightDrag) {
                     // Right-drag removes farm zones: flag existing zones as the removal target.
                     if (tile.zone) blocked.add(key);
-                } else if (!FARMABLE_TERRAIN.has(tile.terrain) || (tile.structure && !PLANT_STRUCTURES.has(tile.structure)) || tile.resource || tile.zone) {
+                } else if (!FARMABLE_TERRAIN.has(tile.terrain) || (tile.structure && !PLANT_STRUCTURES.has(tile.structure)) || tile.resource || tile.zone
+                    || tile.designation?.type === 'build') {
+                    // A pending build order blocks zoning (designateFarmZone refuses it).
                     blocked.add(key);
                 } else {
                     affordable.add(key);

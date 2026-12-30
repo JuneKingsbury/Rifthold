@@ -47,6 +47,10 @@ export function designateBuild(game, x, y, buildType) {
         if (count >= def.maxCount + bonus) return false;
     }
 
+    // Farm tiles belong to the crop: no furniture on them (zoning likewise
+    // refuses tiles that already hold furniture).
+    if (def.structureType === 'furniture' && tile.zone) return false;
+
     const isFloor = def.structureType === 'floor';
     // The existing floor/structure stays until a colonist completes the build
     // (completeTask swaps it and refunds its recovery share); cancelling the
@@ -231,7 +235,8 @@ function isOccupiedByCreature(game, x, y) {
 /**
  * Why the structure at (fromX, fromY) can't move to (toX, toY), as an i18n key,
  * or null if it can. The destination follows designateBuild's placement rules,
- * except it must have no structure (a decorative plant is cleared instead).
+ * except it must have no structure (a decorative plant is cleared instead) and
+ * no farm zone.
  */
 export function getMoveDestinationError(game, fromX, fromY, toX, toY) {
     const sourceError = getMoveSourceError(game, fromX, fromY);
@@ -240,6 +245,7 @@ export function getMoveDestinationError(game, fromX, fromY, toX, toY) {
     const tile = game.map[toY]?.[toX];
     if (!tile || tile.sealed || UNBUILDABLE_TERRAIN.has(tile.terrain)) return 'msg.move.bad_terrain';
     if (tile.resource) return 'msg.move.blocked';
+    if (tile.zone) return 'msg.move.farm';
     if (tile.structure && !PLANT_STRUCTURES.has(tile.structure)) return 'msg.move.blocked';
     if (tile.designation) return 'msg.move.blocked';
     if (!tile.passable) return 'msg.move.bad_terrain';

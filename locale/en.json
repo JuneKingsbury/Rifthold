@@ -2749,6 +2749,7 @@
   "msg.move.bad_terrain": "Furniture can't be placed there",
   "msg.move.blocked": "That tile is already taken",
   "msg.move.defense_combat": "Defenses can't be moved while enemies are on the map",
+  "msg.move.farm": "Furniture can't be placed on a farm",
   "msg.move.has_order": "Cancel the pending order on it first",
   "msg.move.moved": "{name} moved",
   "msg.move.nexus_wave": "Can't be moved while a wave is under way",
