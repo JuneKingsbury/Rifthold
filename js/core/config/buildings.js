@@ -77,6 +77,7 @@ export const BUILDINGS = {
     inferno_ward:      { char: 'Ħ', color: '#ff4400', cost: { stone: 5, runite: 3, planks: 2 }, work: 40, structureType: 'furniture', category: 'Defense', research: 'pyroclasm', power: { consumes: 5, warmRadius: 4, damage: 8, attackCooldown: 2 } },
 
     // === Arcane (ordered by progression) ===
+    gathering_circle:  { char: '◎', color: '#33ccff', cost: { wood: 4, stone: 3 }, work: 30, structureType: 'furniture', category: 'Arcane', maxCount: 1 },
     mana_crystal:      { char: 'W', color: '#aa44ff', cost: { wood: 8, stone: 4 }, work: 45, structureType: 'furniture', category: 'Arcane', passable: { colonist: false, animal: false, enemy: false }, research: 'ley_channeling', maxCount: 4, maxCountBonusKey: 'manaCrystalBonus', power: { generates: 6 } },
     ember_heater:      { char: 'H', color: '#ff8844', cost: { stone: 4, planks: 2 }, work: 28, structureType: 'furniture', category: 'Arcane', research: 'ember_magic', power: { consumes: 1, warmRadius: 10, seasonalHeat: true } },
     mana_relay:        { char: '⊛', color: '#aa88ff', cost: { planks: 3, runite: 2 }, work: 25, structureType: 'furniture', category: 'Arcane', research: 'arcane_conduits', power: { consumes: 1, radius: 3 } },
@@ -90,6 +91,7 @@ export const BUILDINGS = {
     warded_wall:       { char: '▦', color: '#9d7fe0', bg: '#1a1428', cost: {}, work: 0, hp: 500, structureType: 'wall', category: 'Arcane', passable: { colonist: false, animal: false, enemy: false }, noBuild: true, indestructible: true },
     rift_anchor:       { char: '✧', color: '#66c8ff', bg: '#0c1822', cost: {}, work: 0, structureType: 'furniture', category: 'Arcane', noBuild: true, indestructible: true },
     rift_anchor_active: { char: '✦', color: '#aaf0ff', bg: '#0c1822', cost: {}, work: 0, structureType: 'furniture', category: 'Arcane', noBuild: true, indestructible: true },
+
     // === Plants (worldgen decoration) ===
     // Spawned by generatePlants, never built. Walkable, built over or deconstructed
     // like any structure. `plant.sway` picks the wind profile: 'grass' flutters,
@@ -118,7 +120,8 @@ export const BUILDINGS = {
     frost_shrub:       { char: '♠', color: '#8aa8b8', cost: {}, work: 2, structureType: 'plant', category: 'Nature', noBuild: true, showGround: true, noShadow: true, plant: { biomes: ['tundra'], terrain: ['snow_ground', 'gravel'], density: 0.015, sway: 'shrub' } },
     arctic_moss:       { char: ':', color: '#7a9a8a', cost: {}, work: 2, structureType: 'plant', category: 'Nature', noBuild: true, showGround: true, noShadow: true, plant: { biomes: ['tundra'], terrain: ['snow_ground', 'rock', 'gravel'], density: 0.025, sway: 'none' } },
     snowbell:          { char: '✿', color: '#d8e8ff', cost: {}, work: 2, structureType: 'plant', category: 'Nature', noBuild: true, showGround: true, noShadow: true, plant: { biomes: ['tundra'], terrain: ['snow_ground'], density: 0.012, sway: 'grass' } },
-    gathering_circle:  { char: '◎', color: '#33ccff', cost: { wood: 4, stone: 3 }, work: 30, structureType: 'furniture', category: 'Arcane', maxCount: 1 },
+    
+    // === Legacy ===
     rift_gate:         { legacy: true, char: 'Ω', color: '#33ccff', cost: { runite: 4, stone: 6, planks: 4, void_essence: 8 }, work: 60, structureType: 'furniture', category: 'Arcane', passable: { colonist: false, animal: false, enemy: false }, research: 'planar_rift', maxCount: 1 },
 };
 stampLoc(BUILDINGS, 'building');
