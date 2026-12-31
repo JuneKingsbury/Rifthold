@@ -7084,12 +7084,19 @@ _onDOMReady(() => {
     // The footer folding, the phone button bar hiding and similar layout changes resize
     // the map area without resizing the window, so watch the area itself.
     const gameAreaEl = document.getElementById('game-area');
+    // Refit right here, not in a later requestAnimationFrame. Resize observers run
+    // after layout and before paint, but after this frame's rAF callbacks. A
+    // deferred refit lands in the next frame *after* the game loop has rendered,
+    // and resizing a canvas wipes it, so that frame was painted black (seen when a
+    // small window's mode bar wraps on entering build mode). Redraw at once when
+    // the refit resized the canvas. #game-area has overflow: hidden, so the
+    // canvas never feeds back into its size and this can't loop.
     if (gameAreaEl && window.ResizeObserver) {
-        let refitQueued = false;
         new ResizeObserver(() => {
-            if (refitQueued) return;
-            refitQueued = true;
-            requestAnimationFrame(() => { refitQueued = false; fitGameFont(); });
+            const canvas = window.game?.renderer?.canvas;
+            const before = canvas ? canvas.width + 'x' + canvas.height : '';
+            fitGameFont();
+            if (canvas && canvas.width + 'x' + canvas.height !== before) window.game.renderer.render(window.game);
         }).observe(gameAreaEl);
     }
 
