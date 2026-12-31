@@ -3,7 +3,7 @@
 // helpers read/write bindings directly from localStorage ('colony_settings')
 // rather than through game.settings. The in-game panel passes an onApply
 // callback so it can additionally re-apply bindings to the live InputHandler.
-import { DEFAULT_KEYMAP, KEYBIND_ACTIONS } from '../core/config.js';
+import { DEFAULT_KEYMAP, KEYBIND_ACTIONS, BUILD_MODE_ACTIONS, NOT_IN_BUILD_MODE_ACTIONS } from '../core/config.js';
 import { escapeHtml, escapeAttr } from './ui-utils.js';
 import { t } from '../core/i18n.js';
 
@@ -62,26 +62,39 @@ function effectiveKeys(action, overrides) {
     return overrides[action] || DEFAULT_KEYMAP[action] || [];
 }
 
-// Build a set of keys that are bound to more than one action across the full
+// Whether two different actions sharing a key would fight over it. A
+// build-mode-only action may share with an action that does nothing in build
+// mode (R: rotate while building, Research otherwise).
+function actionsClash(a, b) {
+    const split = (x, y) => BUILD_MODE_ACTIONS.has(x) && NOT_IN_BUILD_MODE_ACTIONS.has(y);
+    return !split(a, b) && !split(b, a);
+}
+
+// Build a set of keys that are bound to two clashing actions across the full
 // keymap (conflicts). Keys are compared case-insensitively as stored.
 function conflictingKeys(overrides) {
-    const counts = {};
+    const actionsByKey = {};
     for (const group of KEYBIND_ACTIONS) {
         for (const { action } of group.items) {
             for (const key of effectiveKeys(action, overrides)) {
-                counts[key] = (counts[key] || 0) + 1;
+                (actionsByKey[key] || (actionsByKey[key] = [])).push(action);
             }
         }
     }
-    return new Set(Object.keys(counts).filter(k => counts[k] > 1));
+    const conflicts = new Set();
+    for (const [key, actions] of Object.entries(actionsByKey)) {
+        if (actions.some((a, i) => actions.slice(i + 1).some(b => actionsClash(a, b)))) conflicts.add(key);
+    }
+    return conflicts;
 }
 
-// Labels of the other actions that `key` is already bound to.
+// Labels of the other actions that `key` is already bound to and clashes with.
 function actionsUsingKey(key, exceptAction, overrides) {
     const labels = [];
     for (const group of KEYBIND_ACTIONS) {
         for (const { action, label } of group.items) {
-            if (action !== exceptAction && effectiveKeys(action, overrides).includes(key)) labels.push(label);
+            if (action !== exceptAction && actionsClash(action, exceptAction)
+                && effectiveKeys(action, overrides).includes(key)) labels.push(label);
         }
     }
     return labels;

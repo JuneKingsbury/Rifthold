@@ -7,7 +7,7 @@ import { getItemTradeValue, itemName, itemDescription } from '../entities/item-r
 import { getComplexStructureAt, getSpellCooldownMult, hasRitualAltar } from '../systems/complexBuildings.js';
 import { getTameChance } from '../entities/taming.js';
 import { getAvailableRecipes, countCraftingOrders } from '../systems/crafting.js';
-import { getMaxCountBonus, getMoveSourceError } from '../systems/building.js';
+import { getMaxCountBonus, getMoveSourceError, getRotateError, getFacing, FACINGS } from '../systems/building.js';
 import { getTargetPriority, getThreatDisplayHtml, countByKey, adventurerLevelTooltip, animalLevelTooltip, escapeHtml, escapeAttr, jsArg, escapeHtmlKeepEntities, sanitizeHtml, isTouchUI, isCompactLayout, keyHint, haptic, isDevMode, scrollActiveTabIntoView } from './ui-utils.js';
 import { CROP_RESEARCH_REQS } from '../systems/farming.js';
 import { t, tp, tHtml, defName, getLanguage, getAvailableLanguages } from '../core/i18n.js';
@@ -668,6 +668,10 @@ export class UI {
             }
             if (e.target.closest('[data-mode-action="undo"]')) {
                 this.game.input.undoLastPlacement();
+                return;
+            }
+            if (e.target.closest('[data-mode-action="rotate"]')) {
+                this.game.input.rotateBuildFacing(1);
                 return;
             }
             const closeBtn = e.target.closest('[data-mode-action="back"]');
@@ -1573,6 +1577,12 @@ export class UI {
             html += backBtn;
             const deconActive = input.deconstructMode ? ' active' : '';
             html += `<span class="mode-opt${deconActive}" data-mode-action="deconstruct" style="margin-left:8px;color:#ff6666">${keyHint('X')}${escapeHtml(t('ui.build.deconstruct'))}</span>`;
+            // Furniture can be turned before placing. The button doubles as the
+            // touch control, since phones have no R key.
+            if (input.canRotateBuild()) {
+                const facing = t('ui.facing.' + input.buildFacingName);
+                html += `<span class="mode-opt" data-mode-action="rotate" style="margin-left:8px" title="${escapeAttr(t('ui.build.rotate_tip'))}">${keyHint('R')}${escapeHtml(t('ui.build.rotate', { facing }))}</span>`;
+            }
             html += `<span class="mode-hint">${escapeHtml(t(touch ? 'ui.build.mode_hint_touch' : 'ui.build.mode_hint'))}</span>`;
             this._updateBuildPanel(input);
         } else if (input.mode === 'zone') {
@@ -1690,6 +1700,7 @@ export class UI {
             case 'zone': input.setMode('zone'); break;
             case 'gather': input.setMode('designate'); break;
             case 'deconstruct': input.toggleDeconstructMode(); break;
+            case 'rotate': input.rotateBuildFacing(1); break;
             case 'priority': this.togglePriorityPanel(); break;
             case 'craft': this.toggleCraftPanel(); break;
             case 'research': this.toggleResearchPanel(); break;
@@ -1889,7 +1900,12 @@ export class UI {
         const undo = isTouchUI() && this.game.input?.canUndoPlacement
             ? `<span class="build-panel-undo" data-mode-action="undo">${escapeHtml(t('ui.build.undo'))}</span>`
             : '';
-        return `${undo}${pan}<span class="build-panel-close" data-mode-action="back">${keyHint('Esc')}${isTouchUI() ? '' : ' '}${escapeHtml(t('common.close'))}</span>`;
+        // Phones have no R key, and the build panel covers the mode bar there.
+        const input = this.game.input;
+        const rotate = isTouchUI() && input?.canRotateBuild?.()
+            ? `<span class="build-panel-rotate" data-mode-action="rotate" title="${escapeAttr(t('ui.build.rotate_tip_touch'))}">${escapeHtml(t('ui.build.rotate_short', { facing: t('ui.facing.' + input.buildFacingName) }))}</span>`
+            : '';
+        return `${rotate}${undo}${pan}<span class="build-panel-close" data-mode-action="back">${keyHint('Esc')}${isTouchUI() ? '' : ' '}${escapeHtml(t('common.close'))}</span>`;
     }
 
     _hideBuildPanel() {
@@ -3190,15 +3206,28 @@ export class UI {
         return html;
     }
 
-    // Move button for movable furniture. Pieces that can't move at all get none;
-    // a temporary block (a pending order, enemies near a defense) shows it disabled.
-    _buildMoveButtonHtml(x, y) {
-        const error = getMoveSourceError(this.game, x, y);
-        if (error === 'msg.move.not_movable') return '';
-        const attrs = error
-            ? `disabled title="${escapeAttr(t(error))}"`
-            : `onclick="window.game.startMoveStructure(${x},${y})" title="${escapeAttr(t('ui.tile.move_tip'))}"`;
-        return `<div class="info-actions"><button ${attrs}>${escapeHtml(t('ui.tile.move'))}</button></div>`;
+    // Move and Rotate buttons for furniture, side by side. Pieces that can't do
+    // an action get no button for it; a temporary block (a pending order,
+    // enemies near a defense) shows the button disabled with the reason.
+    _buildFurnitureActionsHtml(x, y) {
+        let buttons = '';
+        const moveError = getMoveSourceError(this.game, x, y);
+        if (moveError !== 'msg.move.not_movable') {
+            const attrs = moveError
+                ? `disabled title="${escapeAttr(t(moveError))}"`
+                : `onclick="window.game.startMoveStructure(${x},${y})" title="${escapeAttr(t('ui.tile.move_tip'))}"`;
+            buttons += `<button ${attrs}>${escapeHtml(t('ui.tile.move'))}</button>`;
+        }
+        const rotateError = getRotateError(this.game, x, y);
+        if (rotateError !== 'msg.rotate.not_rotatable') {
+            const facing = t('ui.facing.' + FACINGS[getFacing(this.game.map[y][x])]);
+            // Shift-click turns the other way, matching Shift+R in build mode.
+            const attrs = rotateError
+                ? `disabled title="${escapeAttr(t(rotateError))}"`
+                : `onclick="window.game.rotateStructureAt(${x},${y},event.shiftKey?-1:1)" title="${escapeAttr(t('ui.tile.rotate_tip'))}"`;
+            buttons += `<button ${attrs}>${escapeHtml(t('ui.tile.rotate', { facing }))}</button>`;
+        }
+        return buttons ? `<div class="info-actions">${buttons}</div>` : '';
     }
 
     _buildBedInfoHtml(tile, x, y) {
@@ -3492,7 +3521,7 @@ export class UI {
                 html += `<div class="info-row" style="color:${hpColor}">${escapeHtml(t('ui.tile.structure_hp', { hp: currentHp, max: maxHp }))}</div>`;
             }
             html += this.getStructureDescription(tile.structure, x, y);
-            html += this._buildMoveButtonHtml(x, y);
+            html += this._buildFurnitureActionsHtml(x, y);
         }
         if (tile.floor) {
             html += `<div class="info-row" style="color:#999">${escapeHtml(t('ui.tile.floor', { name: buildingName(tile.floor) }))}</div>`;
@@ -3788,7 +3817,7 @@ export class UI {
                 html += `<div class="info-row" style="color:${hpColor}">${escapeHtml(t('ui.tile.structure_hp', { hp: currentHp, max: maxHp }))}</div>`;
             }
             html += this.getStructureDescription(tile.structure, x, y);
-            html += this._buildMoveButtonHtml(x, y);
+            html += this._buildFurnitureActionsHtml(x, y);
             if (tile.structure === 'arcane_core') {
                 const cs = getComplexStructureAt(this.game, x, y);
                 if (cs) {

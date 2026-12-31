@@ -1,6 +1,6 @@
-import { CONFIG, CROPS, FARMABLE_TERRAIN, UNBUILDABLE_TERRAIN, BUILDINGS, PLANT_STRUCTURES, BUILD_CATEGORIES, DRAG_BUILD_TYPES, SPELLS, ALL_ITEMS, DEFAULT_KEYMAP, COMPLEX_STRUCTURES } from '../core/config.js';
+import { CONFIG, CROPS, FARMABLE_TERRAIN, UNBUILDABLE_TERRAIN, BUILDINGS, PLANT_STRUCTURES, BUILD_CATEGORIES, DRAG_BUILD_TYPES, SPELLS, ALL_ITEMS, DEFAULT_KEYMAP, BUILD_MODE_ACTIONS, COMPLEX_STRUCTURES } from '../core/config.js';
 import { getTilePedestalStats } from '../systems/artifacts.js';
-import { designateBuild, designateChop, designateMine, cancelDesignation, getMoveSourceError } from '../systems/building.js';
+import { designateBuild, designateChop, designateMine, cancelDesignation, getMoveSourceError, isRotatable, turnFacing, FACINGS } from '../systems/building.js';
 import { designateFarmZone, removeFarmZone, CROP_RESEARCH_REQS } from '../systems/farming.js';
 import { isPassable, isDraftBreakableWall, isDraftInteractable } from '../world/map.js';
 import { manhattanDist } from '../world/pathfinding.js';
@@ -70,6 +70,10 @@ export class InputHandler {
         this.pre = preElement;
         this.mode = 'normal';
         this.buildType = 'wood_wall';
+        // FACINGS index new furniture is placed facing (R / Shift+R in build mode).
+        // Kept across build types and mode switches, so a row of chairs can all
+        // face the same way.
+        this.buildFacing = 0;
         this.cropType = 'wheat';
         this.dragStart = null;
         this.dragEnd = null;
@@ -351,6 +355,7 @@ export class InputHandler {
             toggleZone: () => this.setMode(this.mode === 'zone' ? 'normal' : 'zone'),
             toggleDesignate: () => this.setMode(this.mode === 'designate' ? 'normal' : 'designate'),
             deconstruct: () => { if (this.mode === 'build') this.toggleDeconstructMode(); },
+            rotateBuild: (e) => this.rotateBuildFacing(e?.shiftKey ? -1 : 1),
 
             togglePriority: () => this.game.ui.togglePriorityPanel(),
             toggleCraft: () => this.game.ui.toggleCraftPanel(),
@@ -556,10 +561,14 @@ export class InputHandler {
         const overrides = (this.game.settings && this.game.settings.keyBindings) || {};
         const map = { ...DEFAULT_KEYMAP, ...overrides };
         this.keyToAction = {};
+        // Build-mode-only actions live in their own layer, checked first while
+        // building, so R can rotate there and open Research everywhere else.
+        this.buildKeyToAction = {};
         for (const [action, keys] of Object.entries(map)) {
             if (!this.actions[action]) continue; // ignore stale/unknown actions
+            const layer = BUILD_MODE_ACTIONS.has(action) ? this.buildKeyToAction : this.keyToAction;
             for (const key of keys) {
-                this.keyToAction[key] = action;
+                layer[key] = action;
             }
         }
     }
@@ -621,7 +630,7 @@ export class InputHandler {
         // keydown listener), so those keys must not also pan the camera.
         if ((key === 'arrowleft' || key === 'arrowright') && this.game.ui?.researchPanelVisible) return;
 
-        const action = this.keyToAction[key];
+        const action = (this.mode === 'build' && this.buildKeyToAction[key]) || this.keyToAction[key];
         if (action) this.actions[action](e);
     }
 
@@ -1437,7 +1446,7 @@ export class InputHandler {
         for (let y = minY; y <= maxY; y++) {
             for (let x = minX; x <= maxX; x++) {
                 if (x < 0 || x >= CONFIG.MAP_WIDTH || y < 0 || y >= CONFIG.MAP_HEIGHT) continue;
-                designateBuild(this.game, x, y, this.buildType);
+                designateBuild(this.game, x, y, this.buildType, this.buildFacing);
             }
         }
         this.game.ui.updateBuildPanel(this);
@@ -1524,7 +1533,7 @@ export class InputHandler {
                     break;
                 }
                 if (!this.buildType) break;
-                if (designateBuild(this.game, pos.x, pos.y, this.buildType)) {
+                if (designateBuild(this.game, pos.x, pos.y, this.buildType, this.buildFacing)) {
                     if (this.buildType === 'arcane_core' && this._complexStructurePreview) {
                         const def = COMPLEX_STRUCTURES[this._complexStructurePreview];
                         if (def) {
@@ -1624,6 +1633,25 @@ export class InputHandler {
         }
         this.penReassignTargeting = null;
         this.game.ui.updateModeDisplay(this);
+    }
+
+    // Whether the piece selected in build mode can be rotated before placing.
+    canRotateBuild() {
+        return this.mode === 'build' && !this.deconstructMode && !!this.buildType && isRotatable(this.buildType);
+    }
+
+    // Turns the piece about to be placed a quarter turn (dir 1 clockwise, -1
+    // counterclockwise). Does nothing for pieces that always face south.
+    rotateBuildFacing(dir = 1) {
+        if (!this.canRotateBuild()) return;
+        this.buildFacing = turnFacing(this.buildFacing, dir);
+        haptic(10);
+        this.game.ui.updateModeDisplay(this);
+    }
+
+    // The FACINGS name for the piece about to be placed.
+    get buildFacingName() {
+        return FACINGS[this.buildFacing];
     }
 
     startMoveTargeting(x, y) {

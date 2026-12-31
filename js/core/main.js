@@ -10,7 +10,7 @@ import { generateStartMap } from '../ui/start-map.js';
 import { Camera } from '../ui/camera.js';
 import { Renderer } from '../ui/renderer.js';
 import { InputHandler } from '../ui/input.js';
-import { SkinManager } from '../ui/skin-manager.js';
+import { SkinManager, DEFAULT_SKIN } from '../ui/skin-manager.js';
 import { createColonist, createGolem, refreshCustomColonist, updateColonist, addThought, grantCastXp, invalidateEquipStatCache, recalcMaxMana } from '../entities/colonist.js';
 import { TaskQueue } from './tasks.js';
 import { ResourceManager } from '../systems/resources.js';
@@ -44,7 +44,7 @@ import { getGdriveAPI } from './gdrive-web.js';
 import { escapeHtml, escapeAttr, jsArg, isTouchUI, isDevMode } from '../ui/ui-utils.js';
 import { getLanguage, getAvailableLanguages, t, tp, ref, defRef } from './i18n.js';
 import { resourceName, entityName, raceName, idLabel, buildingName } from './names.js';
-import { getMoveSourceError, moveStructure } from '../systems/building.js';
+import { getMoveSourceError, moveStructure, rotateStructure } from '../systems/building.js';
 import { applyDomI18n } from '../ui/i18n-dom.js';
 import { initResizeHandles } from '../ui/resize.js';
 import { SpatialHash } from '../world/spatial.js';
@@ -213,7 +213,7 @@ class Game {
             showMinimap: true,
             showFps: false,
             autoSaveInterval: 24,
-            activeSkin: localStorage.getItem('convocation_skin') || '16x16_tiny_world',
+            activeSkin: localStorage.getItem('convocation_skin') || DEFAULT_SKIN,
             demoMode: false,
             darkenOnPause: true,
             primarySaveSlot: null,
@@ -1405,6 +1405,21 @@ class Game {
         this.resources.addItem({ ...ALL_ITEMS[key], key });
         this.notifications.push({ text: t('msg.main.pedestal_retrieved', { item: ALL_ITEMS[key]?.name || key }), tick: this.tick, type: 'success' });
         this.ui.showTileInfo(tile, x, y);
+    }
+
+    // Info-panel Rotate button: turns the furniture at (x, y) a quarter turn
+    // (dir 1 clockwise, -1 counterclockwise), instantly and for free.
+    rotateStructureAt(x, y, dir = 1) {
+        const error = rotateStructure(this, x, y, dir);
+        if (error) {
+            this.notifications.push({ text: t(error), tick: this.tick, type: 'warning' });
+            return false;
+        }
+        // The info panel's own click handler plays the button sound.
+        this.renderer?.markTileDirty?.(x, y);
+        this.renderer?.invalidateTickCaches?.();
+        this.ui.showTileInfo(this.map[y][x], x, y);
+        return true;
     }
 
     // Info-panel Move button: pick a new tile for the furniture at (x, y).
@@ -5474,7 +5489,7 @@ _onDOMReady(() => {
 
     const startSkinSelect = document.getElementById('start-skin');
     if (startSkinSelect) {
-        const savedSkin = localStorage.getItem('convocation_skin') || '16x16_tiny_world';
+        const savedSkin = localStorage.getItem('convocation_skin') || DEFAULT_SKIN;
         sharedSkinManager.init().then(async () => {
             const names = sharedSkinManager.getSkinNames();
             startSkinSelect.innerHTML = '';
@@ -6596,7 +6611,12 @@ _onDOMReady(() => {
     });
 
     document.getElementById('start-reset-defaults').addEventListener('click', () => {
-        document.getElementById('start-skin').value = 'ascii';
+        // Back to the sprite skin, and show it in the background preview too.
+        const skinSelect = document.getElementById('start-skin');
+        if (skinSelect.value !== DEFAULT_SKIN) {
+            skinSelect.value = DEFAULT_SKIN;
+            skinSelect.dispatchEvent(new Event('change'));
+        }
         document.getElementById('start-names').value = 'selected';
         document.getElementById('start-ui-font-size').value = 1;
         document.getElementById('start-ui-font-val').textContent = t('ui.start.font_medium');
@@ -6949,7 +6969,7 @@ _onDOMReady(() => {
             showColonistNames: document.getElementById('start-names').value,
             uiFontScale: parseFloat(document.getElementById('start-ui-font-size').value) || 1,
             uiFontAuto: document.getElementById('start-ui-font-auto').checked,
-            activeSkin: document.getElementById('start-skin').value || '16x16_tiny_world',
+            activeSkin: document.getElementById('start-skin').value || DEFAULT_SKIN,
             demoMode: document.getElementById('start-demo-mode').checked,
             darkenOnPause: document.getElementById('start-darken-pause').checked,
             toolbarMode: document.getElementById('start-toolbar-mode').value,

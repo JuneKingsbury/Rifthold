@@ -1,5 +1,6 @@
 import { BUILDINGS, TERRAIN, RESOURCES, ANIMALS, GOLEM_TYPES, CROPS, COMBAT_VISUALS, WEAPONS, ARMORS, HELMETS, CLOTHES, BOOTS, TOOLS, TRINKETS, POTIONS, CONSUMABLES, SPELL_TOMES, ITEM_CHARS, WEATHER_TYPES, EQUIPMENT_OVERLAY_OFFSETS, ENTITIES, EXPEDITION_ENEMIES } from '../core/config.js';
 import { escapeHtml, escapeAttr } from '../ui/ui-utils.js';
+import { isRotatable } from '../systems/building.js';
 
 const MATERIAL_ITEMS = [
     { key: 'wood', char: '≡', color: '#8b6b3a', desc: 'Wood resource' },
@@ -88,7 +89,10 @@ const MAX_ZOOM = 64;
 
 const ENTITY_MANUAL = [
     { key: 'colonist_drafted', char: '@', color: '#ff4444', desc: 'Colonist in combat mode' },
-    { key: 'colonist_sleeping', char: '@', color: '#6688cc', desc: 'Colonist sleeping in bed' },
+    { key: 'colonist_sleeping', char: '@', color: '#6688cc', desc: 'Colonist sleeping in bed (bed facing south; drawn in place of the bed)' },
+    { key: 'colonist_sleeping_east', char: '@', color: '#6688cc', desc: 'Colonist sleeping in a bed facing east (falls back to colonist_sleeping)' },
+    { key: 'colonist_sleeping_north', char: '@', color: '#6688cc', desc: 'Colonist sleeping in a bed facing north (falls back to colonist_sleeping)' },
+    { key: 'colonist_sleeping_west', char: '@', color: '#6688cc', desc: 'Colonist sleeping in a bed facing west (falls back to a mirror of colonist_sleeping_east, then colonist_sleeping)' },
     { key: 'colonist_sleeping_ground', char: '@', color: '#445588', desc: 'Colonist sleeping on ground (no bed)' },
     { key: 'golem', char: 'G', color: '#cc8833', desc: 'Default golem sprite' },
     { key: 'raider', char: 'R', color: '#ff3333', desc: 'Enemy raider (fallback)' },
@@ -597,6 +601,14 @@ class SkinEditor {
                 for (const [key, def] of Object.entries(BUILDINGS)) {
                     if (def.structureType === 'floor' || def.structureType === 'plant') continue;
                     items.push({ key, char: def.char, color: def.color, desc: def.description || key, category: 'buildings' });
+                    // Rotatable furniture: the base sprite faces south, and each
+                    // other facing is an optional slot with the in-game fallback.
+                    if (isRotatable(key)) {
+                        const name = def.name || key;
+                        items.push({ key: key + '_east', char: def.char, color: def.color, desc: `${name} facing east (falls back to ${key})`, category: 'buildings' });
+                        items.push({ key: key + '_north', char: def.char, color: def.color, desc: `${name} facing north (falls back to ${key})`, category: 'buildings' });
+                        items.push({ key: key + '_west', char: def.char, color: def.color, desc: `${name} facing west (falls back to a mirror of ${key}_east, then ${key})`, category: 'buildings' });
+                    }
                 }
                 items.push({ key: 'scouting_wall', char: '.', color: '#444444', desc: '', category: 'buildings' });
                 items.push({ key: 'crystal_wall', char: '.', color: '#444444', desc: '', category: 'buildings' });

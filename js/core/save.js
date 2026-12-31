@@ -1368,6 +1368,8 @@ function serializeMap(map) {
             if (tile.pedestalArtifact) t.pa = tile.pedestalArtifact;
             if (tile.pedestalCharge) t.pc = tile.pedestalCharge;
             if (tile.powerPriority) t.pp = tile.powerPriority;
+            // Furniture facing (FACINGS index). Absent means south.
+            if (tile.facing && tile.structure) t.fc = tile.facing;
             if (tile.biome) t.b = tile.biome;
             if (tile.sealed) t.sl = 1;
             row.push(t);
@@ -1399,6 +1401,7 @@ function deserializeMap(data) {
             tile.pedestalArtifact = t.pa || null;
             if (t.pc) tile.pedestalCharge = t.pc;
             if (t.pp) tile.powerPriority = t.pp;
+            if (t.fc) tile.facing = t.fc;
             if (t.b) tile.biome = t.b;
             if (t.sl === 1) tile.sealed = true;
             // Older saves carry ruin and crypt floors painted over tall_rock that

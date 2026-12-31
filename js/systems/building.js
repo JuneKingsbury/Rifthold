@@ -17,7 +17,60 @@ export function getMaxCountBonus(def, buildType, game) {
     return bonus;
 }
 
-export function designateBuild(game, x, y, buildType) {
+// Facing directions, in clockwise order on screen starting from the default.
+// tile.facing (and a build designation's/task's facing) is an index into this
+// list. A missing or 0 value means south, the way every sprite faced before
+// rotation existed, so old saves and skins need no migration.
+export const FACINGS = ['south', 'west', 'north', 'east'];
+
+// Only the build menu's Furniture tab rotates. Production stations, defenses
+// and ruin pieces always face south. noRotate opts a furniture piece out.
+export function isRotatable(buildType) {
+    const def = BUILDINGS[buildType];
+    return !!def && def.structureType === 'furniture' && def.category === 'Furniture' && !def.noBuild && !def.noRotate;
+}
+
+// The facing index of the structure on a tile. A stale value left behind by a
+// removed piece, or one on a piece that can't rotate, reads as south.
+export function getFacing(tile) {
+    return tile?.structure && tile.facing && isRotatable(tile.structure) ? tile.facing : 0;
+}
+
+// The facing one quarter turn from `facing`: dir 1 is clockwise, -1 counterclockwise.
+export function turnFacing(facing, dir) {
+    return ((facing || 0) + dir + FACINGS.length * 2) % FACINGS.length;
+}
+
+/**
+ * Why the structure at (x, y) can't be rotated, as an i18n key, or null if it
+ * can. Rotation is cosmetic, so unlike moving it is never blocked by combat.
+ */
+export function getRotateError(game, x, y) {
+    const tile = game.map[y]?.[x];
+    if (!tile || tile.sealed || !tile.structure || !isRotatable(tile.structure)) return 'msg.rotate.not_rotatable';
+    // A pending deconstruct or replacement build targets this exact piece.
+    if (tile.designation) return 'msg.move.has_order';
+    return null;
+}
+
+/**
+ * Turns the structure at (x, y) a quarter turn (dir 1 clockwise, -1
+ * counterclockwise), instantly and for free. Returns null on success, else an
+ * i18n key for why it failed (nothing changes).
+ */
+export function rotateStructure(game, x, y, dir = 1) {
+    const error = getRotateError(game, x, y);
+    if (error) return error;
+    const tile = game.map[y][x];
+    const facing = turnFacing(getFacing(tile), dir);
+    if (facing) tile.facing = facing;
+    else delete tile.facing;
+    return null;
+}
+
+// facing: the FACINGS index the finished piece will face. Ignored for pieces
+// that can't rotate.
+export function designateBuild(game, x, y, buildType, facing = 0) {
     const tile = game.map[y][x];
     if (tile.sealed) return false;
     if (tile.resource) return false;
@@ -80,14 +133,21 @@ export function designateBuild(game, x, y, buildType) {
 
     game.resources.deduct(def.cost);
     tile.designation = { type: 'build', buildType };
-
-    game.taskQueue.add({
+    const task = {
         type: 'build',
         skillRequired: 'building',
         x, y,
         workAmount: def.work,
         buildType,
-    });
+    };
+    // The designation's copy drives the ghost preview; the task's copy is what
+    // completeTask applies to the finished piece.
+    if (facing && isRotatable(buildType)) {
+        tile.designation.facing = facing;
+        task.facing = facing;
+    }
+
+    game.taskQueue.add(task);
 
     return true;
 }
@@ -193,7 +253,7 @@ const PEN_BOUND_TASKS = new Set(['feed_animal', 'lead_animal']);
 // they travel with it when it moves. The turret cooldown must travel too, or
 // moving a turret would let it fire again at once.
 const STRUCTURE_TILE_FIELDS = ['structureHp', 'powerPriority', 'pedestalArtifact', 'pedestalCharge', 'pedestalInactive',
-    '_turretLastAttackTick', '_dmgFlashUntil'];
+    '_turretLastAttackTick', '_dmgFlashUntil', 'facing'];
 
 /**
  * Why the structure at (x, y) can't be moved, as an i18n key, or null if it can.

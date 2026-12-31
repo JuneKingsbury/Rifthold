@@ -1,6 +1,6 @@
 import { CONFIG, GRASS_TERRAIN, TILE_COLORS, BUILDINGS, PLANT_STRUCTURES, ALL_ITEMS, RENDER_CONFIG, COMBAT_VISUALS, COMPLEX_STRUCTURES, SEASON_EFFECTS } from '../core/config.js';
 import { getTilePedestalStats } from '../systems/artifacts.js';
-import { getMoveDestinationError } from '../systems/building.js';
+import { getMoveDestinationError, getFacing, FACINGS } from '../systems/building.js';
 import { writeTileVisuals, SEALED_BG } from '../world/map.js';
 import { OverlayRenderer, spawnParticle, uiFontScale } from './overlay-renderer.js';
 import { CrtRenderer } from './crt-renderer.js';
@@ -238,8 +238,11 @@ export class Renderer {
         if (entity) {
             if (entity.type === 'colonist') {
                 if (entity.sleeping) {
-                    const key = entity.sleepingInBed ? 'colonist_sleeping' : 'colonist_sleeping_ground';
-                    const s = sm.getSprite('entities', key) || sm.getColonistSleepingSprite();
+                    // In bed: same direction rules as the bed (_east, _north, _west
+                    // or a mirror of _east), so a skin draws them as matching sets.
+                    const s = entity.sleepingInBed
+                        ? sm.getFacingSprite('entities', 'colonist_sleeping', entity.bedFacing)
+                        : sm.getSprite('entities', 'colonist_sleeping_ground') || sm.getColonistSleepingSprite();
                     if (s) return s;
                 }
                 if (entity.armorKey || entity.helmetKey || entity.clothesKey || entity.weaponKey || entity.toolKey) {
@@ -283,7 +286,7 @@ export class Renderer {
                 if (openSprite) return openSprite;
             }
             if (PLANT_STRUCTURES.has(tile.structure)) return this._resolvePlantSprite(tile.structure, season);
-            return sm.getSprite('buildings', tile.structure);
+            return this._resolveStructureSprite(tile);
         }
         if (tile.zone) {
             const state = tile.zone.state || 'empty';
@@ -303,6 +306,16 @@ export class Renderer {
             return sm.getSprite('terrain', autumnKey(tile.terrain)) || sm.getSprite('terrain', tile.terrain);
         }
         return sm.getSprite('terrain', tile.terrain);
+    }
+
+    // A built structure's sprite, turned to the way the piece faces.
+    _resolveStructureSprite(tile) {
+        return this.skinManager.getFacingSprite('buildings', tile.structure, FACINGS[getFacing(tile)]);
+    }
+
+    // A planned build's sprite, turned to the facing chosen when it was placed.
+    _resolveBuildGhostSprite(designation) {
+        return this.skinManager.getFacingSprite('buildings', designation.buildType, FACINGS[designation.facing || 0]);
     }
 
     // Plants try `<key>_<season>` first, so a skin can draw seasonal variants for
@@ -1167,6 +1180,12 @@ export class Renderer {
             }
         }
 
+        // Build mode: a see-through preview of rotatable furniture at the cursor,
+        // turned the way it will be placed, so R / Shift+R shows its effect.
+        const buildCursorGhost = skinActive && cursor && game.input.canRotateBuild?.()
+            ? sm.getFacingSprite('buildings', game.input.buildType, game.input.buildFacingName)
+            : null;
+
         // Furniture move targeting: tint the piece being moved, and colour the
         // tile under the cursor by whether it can go there.
         const moveTargeting = game.input.moveTargeting;
@@ -1316,8 +1335,10 @@ export class Renderer {
                     const showEq = game.settings.showEquipmentOverlays;
                     const isSleeping = c.state === 'sleeping';
                     const sleepingInBed = isSleeping && c.assignedBed && c.x === c.assignedBed.x && c.y === c.assignedBed.y;
+                    // The in-bed sprite replaces the bed's, so it turns with the bed.
+                    const bedFacing = sleepingInBed ? FACINGS[getFacing(map[c.y]?.[c.x])] : null;
                     const isFreezing = !c.golem && c.thoughts && c.thoughts.some(t => t.id === 'freezing');
-                    const entData = { char: c.golem ? 'G' : '@', color, type: c.golem ? 'golem' : 'colonist', colonistId: c.id, entityId: c.id, race: c.race, bodyVariant: c.bodyVariant, hairVariant: c.hairVariant, shirtVariant: c.shirtVariant, nameColor: c.nameColor, drafted, golemType: c.golemType, sleeping: isSleeping, sleepingInBed, freezing: isFreezing, _dmgFlashUntil: c._dmgFlashUntil, _atkShakeUntil: c._atkShakeUntil, _sim: c, armorKey: showEq && !(c.hiddenEquipmentSlots||{}).armor ? (c.armor?.key || null) : null, helmetKey: showEq && !(c.hiddenEquipmentSlots||{}).helmet ? (c.helmet?.key || null) : null, clothesKey: showEq && !(c.hiddenEquipmentSlots||{}).clothes ? (((!c.armor || (c.hiddenEquipmentSlots||{}).armor) && c.clothes) ? c.clothes.key : null) : null, weaponKey: showEq && !(c.hiddenEquipmentSlots||{}).weapon ? (c.weapon?.key || null) : null, toolKey: showEq && !(c.hiddenEquipmentSlots||{}).tool ? (c.tool?.key || null) : null };
+                    const entData = { char: c.golem ? 'G' : '@', color, type: c.golem ? 'golem' : 'colonist', colonistId: c.id, entityId: c.id, race: c.race, bodyVariant: c.bodyVariant, hairVariant: c.hairVariant, shirtVariant: c.shirtVariant, nameColor: c.nameColor, drafted, golemType: c.golemType, sleeping: isSleeping, sleepingInBed, bedFacing, freezing: isFreezing, _dmgFlashUntil: c._dmgFlashUntil, _atkShakeUntil: c._atkShakeUntil, _sim: c, armorKey: showEq && !(c.hiddenEquipmentSlots||{}).armor ? (c.armor?.key || null) : null, helmetKey: showEq && !(c.hiddenEquipmentSlots||{}).helmet ? (c.helmet?.key || null) : null, clothesKey: showEq && !(c.hiddenEquipmentSlots||{}).clothes ? (((!c.armor || (c.hiddenEquipmentSlots||{}).armor) && c.clothes) ? c.clothes.key : null) : null, weaponKey: showEq && !(c.hiddenEquipmentSlots||{}).weapon ? (c.weapon?.key || null) : null, toolKey: showEq && !(c.hiddenEquipmentSlots||{}).tool ? (c.tool?.key || null) : null };
                     if (isEntityMoving(c)) {
                         movingEntities.push({ entity: c, ...entData });
                     } else {
@@ -1738,7 +1759,7 @@ export class Renderer {
                                 && BUILDINGS[tile.structure]?.structureType === 'door';
                             const structSprite = (isDoorOpen && sm.getSprite('buildings', tile.structure + '_open'))
                                 || (PLANT_STRUCTURES.has(tile.structure) && this._resolvePlantSprite(tile.structure, season))
-                                || sm.getSprite('buildings', tile.structure);
+                                || this._resolveStructureSprite(tile);
                             if (structSprite) ctx.drawImage(structSprite, px, py, cw1, ch1);
                         }
                     }
@@ -2138,7 +2159,7 @@ export class Renderer {
 
                         // Construction shake: buildings being built wobble on hack-bob downstroke
                         if (tile.designation && tile.designation.type === 'build') {
-                            const structSprite = this.skinManager.getSprite('buildings', tile.designation.buildType);
+                            const structSprite = this._resolveBuildGhostSprite(tile.designation);
                             if (structSprite) {
                                 const shakeAmt = reduceMotion ? 0 : 0.5;
                                 const shakeX = Math.sin(now * 0.05) * shakeAmt;
@@ -2189,7 +2210,7 @@ export class Renderer {
                     // task designation (e.g. marked for destruction).
                     if (tile.designation) {
                         if (tile.designation.type === 'build' && tile.designation.buildType && !game.input?._hideGhosts) {
-                            const ghostSprite = sm.getSprite('buildings', tile.designation.buildType)
+                            const ghostSprite = this._resolveBuildGhostSprite(tile.designation)
                                 || sm.getSprite('floors', tile.designation.buildType);
                             if (ghostSprite) {
                                 if (!spriteDrawn) {
@@ -2293,6 +2314,12 @@ export class Renderer {
                     ctx.fillRect(px, py, cw1, ch1);
                     ctx.globalAlpha = 1.0;
                     lastColor = '';
+                }
+
+                if (buildCursorGhost && onCursor) {
+                    ctx.globalAlpha = 0.55;
+                    ctx.drawImage(buildCursorGhost, px, py, cw1, ch1);
+                    ctx.globalAlpha = 1.0;
                 }
 
                 // Pulsing selection outline on buildings under cursor

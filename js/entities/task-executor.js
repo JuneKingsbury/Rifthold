@@ -230,6 +230,9 @@ export function completeTask(colonist, task, game) {
                 // A new structure starts on its building's default power settings.
                 tile.powerPriority = undefined;
                 tile.pedestalCharge = 0;
+                // The facing chosen when the order was placed (south if none).
+                if (task.facing) tile.facing = task.facing;
+                else delete tile.facing;
                 // Only index tiles whose type lands in tile.structure. Floors are
                 // written to tile.floor and are not tracked by mapIndex (which
                 // scans tile.structure on rebuild), so indexing them here would
@@ -675,6 +678,7 @@ export function completeTask(colonist, task, game) {
                     if (game.mapIndex) game.mapIndex.removeStructure(task.x, task.y, tile.structure);
                     tile.structure = null;
                     tile.passable = true;
+                    delete tile.facing;
                 } else {
                     if (game.mapIndex) game.mapIndex.removeStructure(task.x, task.y, tile.floor);
                     tile.floor = null;

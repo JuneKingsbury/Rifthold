@@ -589,6 +589,7 @@ export function attackStructure(game, x, y, damage) {
         tile.structure = null;
         tile.structureHp = undefined;
         tile.passable = true;
+        delete tile.facing;
         if (game.mapIndex) game.mapIndex.removeStructure(x, y, oldStructure);
         game.markRoomsDirty();
         if (oldStructure === 'bed') {

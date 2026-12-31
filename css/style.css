@@ -6238,6 +6238,16 @@ details.settings-debug > summary::marker {
     white-space: nowrap;
     flex-shrink: 0;
 }
+.build-panel-rotate {
+    color: #fd8;
+    font-size: 0.85em;
+    padding: 4px 10px;
+    border: 1px solid #a83;
+    border-radius: 4px;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
 .build-panel-pan.active {
     background: #2a5a2a;
     border-color: #6f6;
@@ -6366,7 +6376,7 @@ details.settings-debug > summary::marker {
     :is(.craft-tab, .arcane-tab, .story-tab-btn, .research-tab-btn, .inv-tab-btn, .build-tab) {
         min-height: 38px;
     }
-    .build-panel-close, .build-panel-pan, .build-panel-undo {
+    .build-panel-close, .build-panel-pan, .build-panel-undo, .build-panel-rotate {
         min-height: 36px;
         display: inline-flex;
         align-items: center;

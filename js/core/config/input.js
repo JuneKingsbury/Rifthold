@@ -10,6 +10,14 @@ import { stampLoc } from '../i18n.js';
 //
 // Number keys (0-9), Tab and Escape are handled structurally in the input
 // handler and are intentionally NOT rebindable here.
+
+// Actions that only fire in build mode. Their keys form a separate layer that
+// wins over the normal keymap while building, so they may share a key with an
+// action that does nothing in build mode (listed in NOT_IN_BUILD_MODE_ACTIONS).
+// Any other shared key is still a conflict.
+export const BUILD_MODE_ACTIONS = new Set(['rotateBuild']);
+export const NOT_IN_BUILD_MODE_ACTIONS = new Set(['toggleResearch']);
+
 export const DEFAULT_KEYMAP = {
     panUp: ['w', 'arrowup'],
     panDown: ['s', 'arrowdown'],
@@ -20,6 +28,8 @@ export const DEFAULT_KEYMAP = {
     toggleZone: ['f'],
     toggleDesignate: ['g'],
     deconstruct: ['x'],
+    // Build-mode layer (see BUILD_MODE_ACTIONS): R rotates there, Research elsewhere.
+    rotateBuild: ['r'],
 
     togglePriority: ['p'],
     toggleCraft: ['c'],
@@ -65,6 +75,7 @@ export const KEYBIND_ACTIONS = [
         { action: 'toggleZone' },
         { action: 'toggleDesignate' },
         { action: 'deconstruct' },
+        { action: 'rotateBuild' },
     ] },
     { items: [
         { action: 'togglePriority' },

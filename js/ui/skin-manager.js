@@ -1,5 +1,9 @@
 import { EQUIPMENT_OVERLAY_OFFSETS, RENDER_CONFIG } from '../core/config.js';
 
+// The sprite skin every player starts on. ASCII is only ever an explicit choice
+// in the skin dropdown: defaults, resets and fallbacks all land here.
+export const DEFAULT_SKIN = '16x16_tiny_world';
+
 export class SkinManager {
     constructor() {
         this._sprites = new Map();
@@ -49,9 +53,12 @@ export class SkinManager {
                     this._skinNames = names;
                 }
             } catch (e) {
-                // index.json missing or malformed. Just use ascii.
+                // index.json missing or malformed.
             }
         }
+        // Always offer the default skin, even if discovery failed, so the
+        // dropdown never ends up with ASCII as its only (and so chosen) option.
+        if (!this._skinNames.includes(DEFAULT_SKIN)) this._skinNames.push(DEFAULT_SKIN);
     }
 
     async _discoverSkins() {
@@ -145,6 +152,42 @@ export class SkinManager {
 
     getSprite(category, key) {
         return this._sprites.get(category + ':' + key) || null;
+    }
+
+    // A sprite for a piece that faces `facing` ('south', 'west', 'north' or
+    // 'east'). The base `<key>` sprite faces south. Other facings use
+    // `<key>_<facing>`. A missing `_west` mirrors `_east`, so artists usually draw
+    // three sprites. Anything else missing falls back to the base sprite.
+    getFacingSprite(category, key, facing) {
+        if (facing && facing !== 'south') {
+            const own = this.getSprite(category, key + '_' + facing);
+            if (own) return own;
+            if (facing === 'west') {
+                const east = this.getSprite(category, key + '_east');
+                if (east) return this._getMirrored(east);
+            }
+        }
+        return this.getSprite(category, key);
+    }
+
+    // A horizontally flipped copy of a sprite, made once per source image. Keyed
+    // weakly on the image, so a skin switch (new images) needs no cache reset.
+    _getMirrored(img) {
+        const cache = this._mirrorCache || (this._mirrorCache = new WeakMap());
+        let canvas = cache.get(img);
+        if (!canvas) {
+            const w = img.naturalWidth || img.width;
+            const h = img.naturalHeight || img.height;
+            canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.translate(w, 0);
+            ctx.scale(-1, 1);
+            ctx.drawImage(img, 0, 0);
+            cache.set(img, canvas);
+        }
+        return canvas;
     }
 
     getItemSprite(itemKey) {
